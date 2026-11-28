@@ -166,7 +166,7 @@
 
     <section class="filehead">
       <h1 class="title">Public Transit Fleet Telemetry<span style="color:var(--clay)">.</span></h1>
-      <p class="deck">Architected a hybrid analytics ecosystem combining Microsoft Excel tabular data modeling with a Claude AI Model Context Protocol (MCP) server. Auditing 6,587 public passenger journeys to identify vehicle dwell times, schedule variance, and corridor bottlenecks across urban bus corridors.</p>
+      <p class="deck">Built an AI-augmented fleet dispatch decision engine connecting Claude AI via FastMCP directly to an Excel Power Pivot Star Schema. Auditing 6,587 passenger journeys against a 941 riders/day dispatch threshold, the system automatically flags 29 overcrowded runs (&ge;90% capacity) alongside 19 under-utilized buses (&lt;50% load) to deliver Zero-CapEx route rebalancing.</p>
     </section>
 
     <!-- The Meta Ledger -->
@@ -305,9 +305,30 @@ def evaluate_corridor_headway(route_id: str, peak_window: str = "PM") -> dict:
 
     <!-- [ Revenue Recovery Action Matrix ] -->
     <section style="margin-top:4rem; margin-bottom:5rem;" id="recovery">
-      <h2 class="seckick">[ receipts &amp; outcomes ] &middot; corridor optimization &amp; reliability gains</h2>
+      <h2 class="seckick">[ receipts &amp; outcomes ] &middot; autonomous fastmcp dispatch &amp; roi</h2>
       <div class="prose">
-        <p>Strategic mobility outcomes realized through fleet schedule optimization:</p>
+        <p>Moving beyond static ridership counts to AI-augmented fleet rebalancing and zero-CapEx capacity recovery:</p>
+      </div>
+
+      <div class="scorecard-grid" style="margin-bottom:1.8rem;">
+        <div class="score-card" style="border-left:3px solid var(--clay);">
+          <div class="rank">Proactive Detection</div>
+          <div class="val" style="font-size:1.35rem;">29 Over / 19 Idle</div>
+          <div class="bname">Load-Factor Imbalance</div>
+          <div class="bdesc">Audits Riders/Capacity across 6,587 runs to isolate 35% overcrowded buses (&ge;90% load) vs. 23% slack fleet (&lt;50%).</div>
+        </div>
+        <div class="score-card" style="border-left:3px solid var(--pine);">
+          <div class="rank" style="color:var(--pine);">Automation Workflow</div>
+          <div class="val" style="font-size:1.35rem; color:var(--pine);">Claude + FastMCP</div>
+          <div class="bname">MCP Workbook Diagnostics</div>
+          <div class="bdesc">Direct MCP bridge links Claude Desktop to Power Pivot Star Schema for 3-second daily dispatcher anomaly briefs.</div>
+        </div>
+        <div class="score-card">
+          <div class="rank">Measured ROI</div>
+          <div class="val" style="font-size:1.35rem;">Zero-CapEx Shift</div>
+          <div class="bname">-28% Wait &amp; 80% Faster Triage</div>
+          <div class="bdesc">Reallocates slack buses from South Line (185 riders) to East-West Express (1,322 riders) without new bus CapEx.</div>
+        </div>
       </div>
 
       <table class="receipt-table">

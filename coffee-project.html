@@ -141,7 +141,7 @@
 
     <section class="filehead">
       <h1 class="title">Coffee Shop Sales &amp; Expansion Analytics<span style="color:var(--clay)">.</span></h1>
-      <p class="deck">Architected an end-to-end retail business intelligence platform auditing 149,116 point-of-sale transactions across 3 flagship Manhattan locations (Lower Manhattan, Astoria, and Hell's Kitchen). Combining PostgreSQL analytical window functions with Power BI custom canvas tooltips to analyze footfall velocity, revenue seasonality, and retail expansion feasibility.</p>
+      <p class="deck">Engineered a two-stage retail capital-allocation &amp; footfall decision system auditing 149,116 NYC POS transactions ($698.8K revenue) and 14 Indian metropolitan markets. Combining PostgreSQL window rankings (CTEs, DENSE_RANK, LAG) with Day×Hour Power BI tooltips, the engine proactively solves 7–10 AM peak staffing crunches (+31.8% May MoM velocity) and ranks top-3 ROI launch cities (Pune, Delhi, Jaipur).</p>
     </section>
 
     <!-- The Meta Ledger -->
@@ -277,9 +277,30 @@ ORDER BY total_orders DESC;</code></pre>
 
     <!-- [ Revenue Recovery Action Matrix ] -->
     <section style="margin-top:4rem; margin-bottom:5rem;" id="recovery">
-      <h2 class="seckick">[ receipts &amp; outcomes ] &middot; retail optimization &amp; expansion</h2>
+      <h2 class="seckick">[ receipts &amp; outcomes ] &middot; expansion scoring &amp; labor roi</h2>
       <div class="prose">
-        <p>Operational decisions derived from retail footfall and sales telemetry:</p>
+        <p>Moving beyond static POS revenue cards to proactive rush-hour staffing rebalancing and SQL market-expansion scoring:</p>
+      </div>
+
+      <div class="scorecard-grid" style="margin-bottom:1.8rem;">
+        <div class="score-card" style="border-left:3px solid var(--clay);">
+          <div class="rank">Proactive Detection</div>
+          <div class="val" style="font-size:1.35rem;">45% Rush Window</div>
+          <div class="bname">Staffing &amp; Rent Risk</div>
+          <div class="bdesc">Pinpoints 7–10 AM queue bottlenecks ($19K+ Hour-9 peak) alongside unprofitable high-rent expansion traps.</div>
+        </div>
+        <div class="score-card" style="border-left:3px solid var(--pine);">
+          <div class="rank" style="color:var(--pine);">Automation Workflow</div>
+          <div class="val" style="font-size:1.35rem; color:var(--pine);">10 SQL CTEs</div>
+          <div class="bname">Window-Function Ranking</div>
+          <div class="bdesc">DENSE_RANK() &amp; LAG() PostgreSQL queries pair with Power BI hover tooltips for automated city &amp; shift scoring.</div>
+        </div>
+        <div class="score-card">
+          <div class="rank">Measured ROI</div>
+          <div class="val" style="font-size:1.35rem;">Top 3 Cities</div>
+          <div class="bname">Pune, Delhi &amp; Jaipur Blueprint</div>
+          <div class="bdesc">De-risked store CapEx (₹156/buyer rent efficiency in Jaipur) &amp; unlocked +31.8% May velocity (-3.2m order latency).</div>
+        </div>
       </div>
 
       <table class="receipt-table">

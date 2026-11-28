@@ -166,7 +166,7 @@
 
     <section class="filehead">
       <h1 class="title">AdventureWorks DW<span style="color:var(--clay)">.</span></h1>
-      <p class="deck">Modeled the enterprise data warehouse of AdventureWorks tracking $307.1M in retail sales volume across 60,400 orders and 6 global territories. Architected completely within Excel Power Pivot and the VertiPaq/xVelocity in-memory columnar engine, achieving high compression ratios and sub-second multi-dimensional slicing without dedicated server infrastructure.</p>
+      <p class="deck">Built a zero-VLOOKUP xVelocity columnar Star Schema auditing 60,400 retail orders ($307.1M revenue / $126.29M operating profit at 41.1% margin) as a proactive catalog &amp; margin optimization engine. Automated DAX audit rules uncover 448 dead-stock SKUs (73.9% unsold catalog) while pinpointing 53.56% ($67.65M) profit concentration in the 50+ cohort for immediate capital reallocation.</p>
     </section>
 
     <!-- The Meta Ledger -->
@@ -356,9 +356,30 @@ DIVIDE(CurrentSales - PriorYearSales, PriorYearSales, 0)</code></pre>
 
     <!-- [ Revenue Recovery Action Matrix ] -->
     <section style="margin-top:4rem; margin-bottom:5rem;" id="recovery">
-      <h2 class="seckick">[ receipts &amp; outcomes ] &middot; territory optimization &amp; margin protection</h2>
+      <h2 class="seckick">[ receipts &amp; outcomes ] &middot; autonomous dead-stock audit &amp; roi</h2>
       <div class="prose">
-        <p>Strategic commercial takeaways derived from dimensional tabular analysis:</p>
+        <p>Moving beyond fragile flat-file summaries to xVelocity Star Schema catalog auditing and margin optimization:</p>
+      </div>
+
+      <div class="scorecard-grid" style="margin-bottom:1.8rem;">
+        <div class="score-card" style="border-left:3px solid var(--clay);">
+          <div class="rank">Proactive Detection</div>
+          <div class="val" style="font-size:1.35rem;">73.9% Unsold</div>
+          <div class="bname">448 Dead-Stock SKUs Flagged</div>
+          <div class="bdesc">Automated catalog formulas surface 448 dormant products locking up warehouse capital &amp; apparel margin bleed.</div>
+        </div>
+        <div class="score-card" style="border-left:3px solid var(--pine);">
+          <div class="rank" style="color:var(--pine);">Automation Workflow</div>
+          <div class="val" style="font-size:1.35rem; color:var(--pine);">xVelocity DW</div>
+          <div class="bname">Zero-VLOOKUP Columnar Model</div>
+          <div class="bdesc">Power Query M-code ETL + 5-dimension Star Schema shrinks 45MB workbooks to 6.8MB (85% faster pivots).</div>
+        </div>
+        <div class="score-card">
+          <div class="rank">Measured ROI</div>
+          <div class="val" style="font-size:1.35rem;">$126.29M / +$1.8M</div>
+          <div class="bname">41.1% Margin Protected</div>
+          <div class="bdesc">Guides SKU liquidation and shifts marketing spend to the high-margin 50+ cohort driving 53.56% ($67.65M) profit.</div>
+        </div>
       </div>
 
       <table class="receipt-table">

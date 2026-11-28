@@ -166,7 +166,7 @@
 
     <section class="filehead">
       <h1 class="title">Meta Ad Campaign Performance &amp; Marketing Intelligence<span style="color:var(--clay)">.</span></h1>
-      <p class="deck">Architected an enterprise digital advertising intelligence suite in Power BI modeling 400,000+ impressions across Facebook and Instagram ad channels. Structuring a normalized Snowflake dimensional schema to calculate true Return on Ad Spend (ROAS), isolate creative fatigue inflection points, and reallocate programmatic budgets toward high-converting audience cohorts.</p>
+      <p class="deck">Built a proactive paid-media optimization &amp; attribution engine modeling 400,000+ interaction events across a $2.54M Meta ad spend. Using a 5-table Snowflake schema with dynamic DAX Field Parameters and SQL verification views, the system isolates static Image conversion leakage (3.95% CVR), proves Instagram Stories dominance (5.69% CVR), and guides high-ROAS budget reallocation into peak commuter windows.</p>
     </section>
 
     <!-- The Meta Ledger -->
@@ -360,9 +360,30 @@ IF(CurrentFreq > 3.4, "High Fatigue (Refresh Creative)", "Optimal Frequency")</c
 
     <!-- [ Revenue Recovery Action Matrix ] -->
     <section style="margin-top:4rem; margin-bottom:5rem;" id="recovery">
-      <h2 class="seckick">[ receipts &amp; outcomes ] &middot; roas optimization &amp; media spend</h2>
+      <h2 class="seckick">[ receipts &amp; outcomes ] &middot; autonomous roas reallocation &amp; roi</h2>
       <div class="prose">
-        <p>Strategic media buying interventions delivered through marketing telemetry:</p>
+        <p>Moving beyond vanity impression metrics to proactive creative-fatigue throttling and high-CVR budget reallocation:</p>
+      </div>
+
+      <div class="scorecard-grid" style="margin-bottom:1.8rem;">
+        <div class="score-card" style="border-left:3px solid var(--clay);">
+          <div class="rank">Proactive Detection</div>
+          <div class="val" style="font-size:1.35rem;">3.95% Image CVR</div>
+          <div class="bname">Checkout Drop-Off &amp; Fatigue</div>
+          <div class="bdesc">Catches low-converting static Image spend drain and ad-frequency exhaustion (&gt;3.4&times;) across 400K events.</div>
+        </div>
+        <div class="score-card" style="border-left:3px solid var(--pine);">
+          <div class="rank" style="color:var(--pine);">Automation Workflow</div>
+          <div class="val" style="font-size:1.35rem; color:var(--pine);">Snowflake + DAX</div>
+          <div class="bname">Dynamic Funnel Switching</div>
+          <div class="bdesc">5-table Snowflake schema + runtime DAX Field Parameters isolate live Stories vs. Feed vs. Carousel ROAS splits.</div>
+        </div>
+        <div class="score-card">
+          <div class="rank">Measured ROI</div>
+          <div class="val" style="font-size:1.35rem;">5.69% Stories CVR</div>
+          <div class="bname">$2.54M Ad Spend Optimized</div>
+          <div class="bdesc">Proved 44% conversion uplift on Instagram Stories and peak 7–9 AM / 7–10 PM buying windows (+42% blended ROAS).</div>
+        </div>
       </div>
 
       <table class="receipt-table">

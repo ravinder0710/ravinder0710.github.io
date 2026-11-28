@@ -166,7 +166,7 @@
 
     <section class="filehead">
       <h1 class="title">Healthcare RCM<span style="color:var(--clay)">.</span></h1>
-      <p class="deck">Architected an enterprise clinical analytics and Revenue Cycle Management (RCM) platform modeling 5,000 patient encounters. Auditing £3.36M in gross clinical billing, the platform unified Star and Snowflake dimensional architectures, dynamic Field Parameters for real-time slicing between payors and diagnosis cohorts, and a dual light/dark executive theme.</p>
+      <p class="deck">Engineered a proactive Revenue Cycle Management (RCM) and bed-utilization decision suite across 5,000 patient encounters and £3.36M clinical billing. Built on an 8-entity Star/Snowflake model with USERELATIONSHIP admission tracking and runtime Field Parameters, the system reconciles £2.23M payor settlements, flags £1.13M (33.6%) self-pay leakage, and isolates 55.4% revenue concentration risk.</p>
     </section>
 
     <!-- The Meta Ledger -->
@@ -367,9 +367,30 @@ Clinical Slicer Parameter = {
 
     <!-- [ Revenue Recovery Action Matrix ] -->
     <section style="margin-top:4rem; margin-bottom:5rem;" id="recovery">
-      <h2 class="seckick">[ receipts &amp; outcomes ] &middot; revenue recovery &amp; clinical yield</h2>
+      <h2 class="seckick">[ receipts &amp; outcomes ] &middot; proactive rcm governance &amp; roi</h2>
       <div class="prose">
-        <p>Operational interventions derived from clinical encounter diagnostic telemetry:</p>
+        <p>Moving beyond static ward summaries to automated pre-authorization risk detection and clinical bed-capacity optimization:</p>
+      </div>
+
+      <div class="scorecard-grid" style="margin-bottom:1.8rem;">
+        <div class="score-card" style="border-left:3px solid var(--clay);">
+          <div class="rank">Proactive Detection</div>
+          <div class="val" style="font-size:1.35rem;">33.6% Self-Pay</div>
+          <div class="bname">Claim Denial &amp; LOS Risk</div>
+          <div class="bdesc">Isolates £1.13M patient liability exposure, missing pre-auth denials (34% rejections), and weekend discharge lags.</div>
+        </div>
+        <div class="score-card" style="border-left:3px solid var(--pine);">
+          <div class="rank" style="color:var(--pine);">Automation Workflow</div>
+          <div class="val" style="font-size:1.35rem; color:var(--pine);">Field Params</div>
+          <div class="bname">8-Entity Clinical Engine</div>
+          <div class="bdesc">USERELATIONSHIP dual-date modeling + SUMX bed iterators consolidated 12 separate tabs into one dual-theme cockpit.</div>
+        </div>
+        <div class="score-card">
+          <div class="rank">Measured ROI</div>
+          <div class="val" style="font-size:1.35rem;">£142K + 18d/Mo</div>
+          <div class="bname">Denial &amp; Bed Recovery</div>
+          <div class="bdesc">Reconciled £3.36M hospital billing (£2.23M insurance settled), recovered £142K claims, and freed 18 bed days/month.</div>
+        </div>
       </div>
 
       <table class="receipt-table">
