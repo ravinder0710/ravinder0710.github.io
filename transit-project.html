@@ -5,7 +5,7 @@
   <title>Public Transit Fleet Telemetry · Case File 07 · Ravinder Gupta</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="css/archive.css">
-  <meta name="description" content="Production Case File: Public Transit & Fleet Operations Intelligence. Audited 6,587 passenger trips using Claude AI MCP and Excel Star Schema to optimize vehicle dwell times and route headways.">
+  <meta name="description" content="Production Case File: Public Transit & Fleet Operations Intelligence. Audited 6,587 passenger trips using Microsoft Excel MCP via VS Code through Claude and Excel Star Schema to optimize vehicle dwell times and route headways.">
   <style>
     .scorecard-grid {
       display: grid;
@@ -166,7 +166,7 @@
 
     <section class="filehead">
       <h1 class="title">Public Transit Fleet Telemetry<span style="color:var(--clay)">.</span></h1>
-      <p class="deck">Built an AI-augmented fleet dispatch decision engine connecting Claude AI via FastMCP directly to an Excel Power Pivot Star Schema. Auditing 6,587 passenger journeys against a 941 riders/day dispatch threshold, the system automatically flags 29 overcrowded runs (&ge;90% capacity) alongside 19 under-utilized buses (&lt;50% load) to deliver Zero-CapEx route rebalancing.</p>
+      <p class="deck">Built an AI-augmented fleet dispatch decision engine connecting Claude AI via Model Context Protocol (MS Power BI MCP & Excel MCP) directly to an Excel Power Pivot Star Schema. Auditing 6,587 passenger journeys against a 941 riders/day dispatch threshold, the system automatically flags 29 overcrowded runs (&ge;90% capacity) alongside 19 under-utilized buses (&lt;50% load) to deliver Zero-CapEx route rebalancing.</p>
     </section>
 
     <!-- The Meta Ledger -->
@@ -174,7 +174,7 @@
       <dl class="meta">
         <div class="mrow"><dt>role</dt><span class="lead" aria-hidden="true"></span><dd>lead urban transit analytics &amp; mcp engineer</dd></div>
         <div class="mrow"><dt>timeframe</dt><span class="lead" aria-hidden="true"></span><dd>2026-01 to 2026-03 &middot; transit production release</dd></div>
-        <div class="mrow"><dt>stack</dt><span class="lead" aria-hidden="true"></span><dd>Microsoft Excel &middot; Power Pivot &middot; Claude AI MCP &middot; Python &middot; Star Schema</dd></div>
+        <div class="mrow"><dt>stack</dt><span class="lead" aria-hidden="true"></span><dd>Microsoft Excel &middot; Power Pivot &middot; Microsoft Excel MCP via VS Code through Claude &middot; Python &middot; Star Schema</dd></div>
         <div class="mrow"><dt>repo</dt><span class="lead" aria-hidden="true"></span><dd><a class="mv" href="https://github.com/ravinder0710/public-transit-fleet-operations-excel-claude-MCP" target="_blank" rel="noopener noreferrer">ravinder0710/public-transit-fleet-operations-excel-claude-MCP &#8599;</a></dd></div>
         <div class="mrow"><dt>report file</dt><span class="lead" aria-hidden="true"></span><dd><a class="mv" href="assets/reports/Public_Transit_Fleet_Operations_Project_Report.pdf" target="_blank" rel="noopener noreferrer">Public_Transit_Fleet_Operations_Project_Report.pdf &#8599;</a></dd></div>
         <div class="mrow"><dt>scope</dt><span class="lead" aria-hidden="true"></span><dd class="mv">6,587 journeys &middot; 33 avg. occupancy &middot; 64.6% PM peak &middot; MCP tools</dd></div>
@@ -191,13 +191,13 @@
         <h2 class="seckick">[ problem ] &middot; &sect; as found</h2>
         <div class="prose">
           <p>Fleet dispatchers managed route delays through reactionary radio calls without structured schedule variance analytics. Bus bunching occurred consistently during morning and evening rush hours, leaving following buses empty while lead buses were overcrowded.</p>
-          <p style="margin-top:.8rem">Municipal transit authorities lacked automated tools to synthesize dispatch telemetry with weather and road incidents. An automated Claude AI MCP integration was needed to let dispatchers query operational logs using natural language to rebalance vehicle headways.</p>
+          <p style="margin-top:.8rem">Municipal transit authorities lacked automated tools to synthesize dispatch telemetry with weather and road incidents. An automated Microsoft Excel MCP via VS Code through Claude integration was needed to let dispatchers query operational logs using natural language to rebalance vehicle headways.</p>
         </div>
 
         <h3 class="sublabel">constraints &amp; technical boundaries</h3>
         <ul class="constraints">
           <li><b>Star Schema Transit Architecture</b>: Model 6,587 passenger journeys with single-direction relationships across Dim_Route, Dim_Vehicle, and Dim_Time.</li>
-          <li><b>Claude AI MCP Integration</b>: Create sandboxed tool registry enabling AI agents to compute route variance and dwell statistics on demand.</li>
+          <li><b>Microsoft Excel MCP via VS Code through Claude Integration</b>: Create sandboxed tool registry enabling AI agents to compute route variance and dwell statistics on demand.</li>
           <li><b>Headway &amp; Dwell Optimization</b>: Isolate stops where passenger boarding latencies exceed 90 seconds, causing cumulative cascade delays.</li>
           <li><b>Capacity Balancing</b>: Benchmark AM vs PM peak occupancy ratios to adjust bus frequency allocations.</li>
         </ul>
@@ -270,7 +270,7 @@
     <section style="margin-top:4rem;" id="dax">
       <h2 class="seckick">[ relational engineering ] &middot; production dax &amp; mcp query handlers</h2>
       <div class="prose">
-        <p>Production DAX measures and Claude AI MCP tool handlers authored for transit analytics:</p>
+        <p>Production DAX measures and Microsoft Excel MCP via VS Code through Claude tool handlers authored for transit analytics:</p>
       </div>
 
       <div class="dax-box">
@@ -289,7 +289,7 @@ AVERAGEX(
     DATEDIFF(Fact_Journeys[Scheduled_Departure], Fact_Journeys[Actual_Departure], MINUTE)
 )
 
-# 3. Claude AI MCP Tool: Evaluate Route Headway Dwell
+# 3. Microsoft Excel MCP via VS Code through Claude Tool: Evaluate Route Headway Dwell
 @mcp.tool()
 def evaluate_corridor_headway(route_id: str, peak_window: str = "PM") -> dict:
     """Computes average vehicle dwell and headway variance for designated transit corridor."""
@@ -305,7 +305,7 @@ def evaluate_corridor_headway(route_id: str, peak_window: str = "PM") -> dict:
 
     <!-- [ Revenue Recovery Action Matrix ] -->
     <section style="margin-top:4rem; margin-bottom:5rem;" id="recovery">
-      <h2 class="seckick">[ receipts &amp; outcomes ] &middot; autonomous fastmcp dispatch &amp; roi</h2>
+      <h2 class="seckick">[ receipts &amp; outcomes ] &middot; autonomous Microsoft Excel MCP via VS Code through Claude dispatch &amp; roi</h2>
       <div class="prose">
         <p>Moving beyond static ridership counts to AI-augmented fleet rebalancing and zero-CapEx capacity recovery:</p>
       </div>
@@ -319,7 +319,7 @@ def evaluate_corridor_headway(route_id: str, peak_window: str = "PM") -> dict:
         </div>
         <div class="score-card" style="border-left:3px solid var(--pine);">
           <div class="rank" style="color:var(--pine);">Automation Workflow</div>
-          <div class="val" style="font-size:1.35rem; color:var(--pine);">Claude + FastMCP</div>
+          <div class="val" style="font-size:1.35rem; color:var(--pine);">Microsoft Excel MCP via VS Code through Claude</div>
           <div class="bname">MCP Workbook Diagnostics</div>
           <div class="bdesc">Direct MCP bridge links Claude Desktop to Power Pivot Star Schema for 3-second daily dispatcher anomaly briefs.</div>
         </div>
@@ -352,7 +352,7 @@ def evaluate_corridor_headway(route_id: str, peak_window: str = "PM") -> dict:
           </tr>
           <tr>
             <td><b>MCP Dispatch Automation</b></td>
-            <td>Automated daily dispatcher anomaly briefs using Claude AI MCP server, highlighting chronic late departures within 3 seconds.</td>
+            <td>Automated daily dispatcher anomaly briefs using Microsoft Excel MCP via VS Code through Claude server, highlighting chronic late departures within 3 seconds.</td>
             <td class="num">80% Faster Triage</td>
           </tr>
         </tbody>
