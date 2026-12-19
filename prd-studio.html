@@ -10,6 +10,7 @@
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; }
     body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--body); line-height: 1.5; }
@@ -47,6 +48,10 @@
     .ls-ba-box h3 { margin: 0 0 8px; font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: #9a3412; }
     .ls-ba-box ul { margin: 0; padding-left: 18px; font-size: 13px; color: var(--ink-2); }
     .ls-ba-box li { margin-bottom: 5px; }
+    .ls-charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; }
+    .ls-chart-card { background: var(--paper-card); border: 1px solid var(--hair-strong); border-radius: 12px; padding: 14px 16px; }
+    .ls-chart-card h3 { margin: 0 0 10px; font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink); }
+    .ls-chart-wrap { position: relative; height: 240px; }
     .ls-toast { font-family: var(--mono); font-size: 12px; color: #9a3412; min-height: 18px; }
     .ls-badge { font-family: var(--mono); font-size: 10.5px; padding: 2px 7px; border-radius: 999px; font-weight: 600; display: inline-block; }
     .ls-badge-HIGH { background: rgba(154, 52, 18, 0.14); color: var(--accent); }
@@ -109,6 +114,14 @@
         <div class="ls-ba-grid" id="baDeliverablesGrid"></div>
       </section>
 
+      <section class="ls-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <strong style="font-size:14px;">3. Live Recommended Charts Preview (Generated from Client-Safe Synthetic Data)</strong>
+          <span class="ls-mono" id="prdChartCountTag" style="font-size:11px;color:var(--ink-2);"></span>
+        </div>
+        <div class="ls-charts-grid" id="prdChartsGrid"></div>
+      </section>
+
       <div class="ls-code-grid">
         <div class="ls-code-card">
           <strong style="font-size:13px;">3. Recommended 1:N Star Schema Tables, Columns &amp; Charts</strong>
@@ -161,6 +174,6 @@
   </main>
 
   <script src="js/signallens-store.js?v=2"></script>
-  <script src="js/prd-studio.js?v=2"></script>
+  <script src="js/prd-studio.js?v=3"></script>
 </body>
 </html>

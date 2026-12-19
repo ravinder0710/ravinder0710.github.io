@@ -16,6 +16,8 @@
     prdOutputWrap: document.getElementById("prdOutputWrap"),
     prdPlanGrid: document.getElementById("prdPlanGrid"),
     baDeliverablesGrid: document.getElementById("baDeliverablesGrid"),
+    prdChartsGrid: document.getElementById("prdChartsGrid"),
+    prdChartCountTag: document.getElementById("prdChartCountTag"),
     prdSchemaBox: document.getElementById("prdSchemaBox"),
     prdPyBox: document.getElementById("prdPyBox"),
     copyPrdPyBtn: document.getElementById("copyPrdPyBtn"),
@@ -33,6 +35,7 @@
   };
 
   let lastPrdBlueprint = null;
+  let prdChartInstances = [];
 
   function esc(str) {
     return String(str ?? "")
@@ -365,7 +368,155 @@ print(f"Generated {N_ROWS} dummy rows across {N_FILES} file(s) in ./{OUT_DIR}/")
     if (els.downloadPrdCsvBtn) {
       els.downloadPrdCsvBtn.textContent = `Download ${(bp.numRows / 1000).toFixed(0)}K Dummy CSV`;
     }
-    showToast(`PRD analyzed: ${bp.domain} · ${bp.numTables} files · ${bp.numRows.toLocaleString("en-US")} dummy rows ready.`);
+    renderPrdPreviewCharts(bp);
+    showToast(`PRD analyzed: ${bp.domain} · ${bp.numTables} files · ${bp.numRows.toLocaleString("en-US")} dummy rows & live charts ready.`);
+  }
+
+  function renderPrdPreviewCharts(bp) {
+    if (!els.prdChartsGrid || typeof Chart === "undefined") return;
+    prdChartInstances.forEach((ch) => { try { ch.destroy(); } catch {} });
+    prdChartInstances = [];
+
+    const rows = generateDummyRows(bp);
+    const sym = bp.currency || "$";
+
+    // 1. Monthly Trend
+    const monthMap = new Map();
+    // 2. Entity Totals
+    const entMap = new Map();
+    // 3. Geo Totals
+    const geoMap = new Map();
+    // 4. Status / Funnel Counts
+    const statusMap = new Map();
+    // 5. Channel / Variant Means
+    const chMap = new Map();
+
+    rows.forEach((r) => {
+      const m = String(r.Transaction_Date || "").slice(0, 7);
+      const val = Number(r[bp.metricName]) || 0;
+      const ent = r[bp.entityName];
+      const geo = r.Region_City;
+      const st = r.Status_Flag;
+      const ch = r.Channel_Variant;
+      if (m) monthMap.set(m, (monthMap.get(m) || 0) + val);
+      if (ent) entMap.set(ent, (entMap.get(ent) || 0) + val);
+      if (geo) geoMap.set(geo, (geoMap.get(geo) || 0) + val);
+      if (st) statusMap.set(st, (statusMap.get(st) || 0) + 1);
+      if (ch) {
+        const prev = chMap.get(ch) || { sum: 0, n: 0 };
+        prev.sum += val;
+        prev.n += 1;
+        chMap.set(ch, prev);
+      }
+    });
+
+    const months = Array.from(monthMap.keys()).sort();
+    const ents = Array.from(entMap.entries()).sort((a, b) => b[1] - a[1]);
+    const geos = Array.from(geoMap.entries()).sort((a, b) => b[1] - a[1]);
+    const statuses = Array.from(statusMap.entries());
+    const channels = Array.from(chMap.entries()).map(([k, v]) => [k, Math.round(v.sum / v.n)]);
+    const scatterPts = rows.slice(0, 350).map((r, i) => ({
+      x: i + 1,
+      y: Number(r[bp.metricName]) || 0,
+      flagged: r.Status_Flag === "Flagged",
+    }));
+
+    const chartSpecs = [
+      {
+        id: "prdChartTrend",
+        title: `1. Monthly ${prettyLabel(bp.metricName)} Trend (${sym})`,
+        config: {
+          type: "line",
+          data: {
+            labels: months,
+            datasets: [{ label: prettyLabel(bp.metricName), data: months.map((m) => Math.round(monthMap.get(m))), borderColor: "#9a3412", backgroundColor: "rgba(154,52,18,0.12)", fill: true, tension: 0.35 }],
+          },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+        },
+      },
+      {
+        id: "prdChartEntBar",
+        title: `2. Top ${prettyLabel(bp.entityName)} Performance (${sym})`,
+        config: {
+          type: "bar",
+          data: {
+            labels: ents.map((e) => e[0]),
+            datasets: [{ data: ents.map((e) => Math.round(e[1])), backgroundColor: "#b45309", borderRadius: 5 }],
+          },
+          options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+        },
+      },
+      {
+        id: "prdChartDonut",
+        title: `3. ${prettyLabel(bp.entityName)} Share Breakdown`,
+        config: {
+          type: "doughnut",
+          data: {
+            labels: ents.map((e) => e[0]),
+            datasets: [{ data: ents.map((e) => Math.round(e[1])), backgroundColor: ["#9a3412", "#2f5d50", "#b45309", "#4f6d7a", "#6d597a"] }],
+          },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "right" } } },
+        },
+      },
+      {
+        id: "prdChartScatter",
+        title: `4. ${prettyLabel(bp.metricName)} Outlier & Anomaly Scatter`,
+        config: {
+          type: "scatter",
+          data: {
+            datasets: [
+              { label: "Normal", data: scatterPts.filter((p) => !p.flagged), backgroundColor: "rgba(47,93,80,0.65)", pointRadius: 3.5 },
+              { label: "Flagged", data: scatterPts.filter((p) => p.flagged), backgroundColor: "#9a3412", pointRadius: 5 },
+            ],
+          },
+          options: { responsive: true, maintainAspectRatio: false },
+        },
+      },
+      {
+        id: "prdChartGeo",
+        title: `5. Regional / City Breakdown (${sym})`,
+        config: {
+          type: "bar",
+          data: {
+            labels: geos.map((g) => g[0]),
+            datasets: [{ data: geos.map((g) => Math.round(g[1])), backgroundColor: "#2f5d50", borderRadius: 5 }],
+          },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+        },
+      },
+      {
+        id: "prdChartFunnel",
+        title: bp.hasAb ? `6. A/B Channel Avg ${prettyLabel(bp.metricName)} (${sym})` : "6. Operational Status Funnel (Count)",
+        config: {
+          type: "bar",
+          data: bp.hasAb
+            ? { labels: channels.map((c) => c[0]), datasets: [{ data: channels.map((c) => c[1]), backgroundColor: ["#5c564a", "#9a3412", "#2f5d50", "#b45309"], borderRadius: 5 }] }
+            : { labels: statuses.map((s) => s[0]), datasets: [{ data: statuses.map((s) => s[1]), backgroundColor: ["#2f5d50", "#b45309", "#9a3412"], borderRadius: 5 }] },
+          options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+        },
+      },
+    ];
+
+    if (els.prdChartCountTag) {
+      els.prdChartCountTag.textContent = `${chartSpecs.length} live interactive charts (${rows.length.toLocaleString("en-US")} synthetic rows)`;
+    }
+
+    els.prdChartsGrid.innerHTML = chartSpecs
+      .map(
+        (s) => `
+      <div class="ls-chart-card">
+        <h3>${esc(s.title)}</h3>
+        <div class="ls-chart-wrap"><canvas id="${s.id}"></canvas></div>
+      </div>`
+      )
+      .join("");
+
+    chartSpecs.forEach((s) => {
+      const canvas = document.getElementById(s.id);
+      if (canvas) {
+        prdChartInstances.push(new Chart(canvas, s.config));
+      }
+    });
   }
 
   if (els.prdSampleBtn && els.prdInputText) {
