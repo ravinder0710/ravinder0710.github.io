@@ -399,68 +399,159 @@
       }
     }
 
-    const totalRiskVal = Number(String(result.kpis[1]?.value || "0").replace(/[^0-9.-]/g, "")) || 0;
+    // Weekend / Peak Day Share for Mode 3
+    const dateColKey = state.rawCustomRows
+      ? els.mapDate.value
+      : result.mode === "consumer"
+      ? "timestamp"
+      : "date";
+    const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const dayBuckets = [0, 0, 0, 0, 0, 0, 0];
+    rawFiltered.forEach((r) => {
+      const d = new Date(String(r[dateColKey] || "").replace(" ", "T"));
+      if (!Number.isNaN(d.getTime())) {
+        dayBuckets[d.getDay()] += toNumeric(r[amtCol]) || 0;
+      }
+    });
+    let peakDayIdx = 0;
+    dayBuckets.forEach((val, idx) => {
+      if (val > dayBuckets[peakDayIdx]) peakDayIdx = idx;
+    });
+    const peakDayShare =
+      totalNumeric > 0 ? ((dayBuckets[peakDayIdx] / totalNumeric) * 100).toFixed(1) + "%" : "0%";
+    const highValueCount = rawFiltered.filter((r) => (toNumeric(r[amtCol]) || 0) > avgVal * 1.5).length;
+    const highValuePct = ((highValueCount / rowCount) * 100).toFixed(1) + "%";
+
+    const kpi1 = result.kpis[0] || {};
+    const kpi2 = result.kpis[1] || {};
+    const kpi3 = result.kpis[2] || {};
+    const kpi4 = result.kpis[3] || {};
+
+    const totalRiskVal = Number(String(kpi2.value || "0").replace(/[^0-9.-]/g, "")) || 0;
     const riskSharePct = totalNumeric > 0 ? ((totalRiskVal / totalNumeric) * 100).toFixed(1) + "%" : "0%";
     const uniqueFlaggedCount = new Set((result.flagged || []).map((f) => `${f.date}|${f.entity}|${f.metricDisplay}`)).size;
     const anomRate = Math.min(100, (uniqueFlaggedCount / rowCount) * 100).toFixed(1) + "%";
     const highCount = (result.flagged || []).filter((f) => f.severity === "HIGH").length;
     const medCount = (result.flagged || []).filter((f) => f.severity === "MEDIUM").length;
 
-    const volumeLabel =
-      result.mode === "finance"
-        ? "Total Audited Spend"
-        : result.mode === "consumer"
-        ? "Total Transaction Value"
-        : "Total Revenue / Volume";
-
-    const sixKpis = [
-      {
-        label: volumeLabel,
-        value: `${sym}${Math.round(totalNumeric).toLocaleString("en-US")}`,
-        sub: `${rawFiltered.length.toLocaleString("en-US")} records · ${entTotals.size} segments`,
-      },
-      {
-        label: "Average Transaction Value",
-        value: `${sym}${Math.round(avgVal).toLocaleString("en-US")}`,
-        sub: `Peak single record: ${sym}${Math.round(maxVal).toLocaleString("en-US")}`,
-      },
-      {
-        label: result.mode === "consumer" ? "Top Spend Item" : "Top Performing Segment",
-        value: topSeg ? topSeg[0] : "N/A",
-        sub: topSeg
-          ? `${sym}${Math.round(topSeg[1]).toLocaleString("en-US")} (${topSegShare} share)`
-          : "No segment data",
-      },
-      {
-        label: "Period-over-Period Trend",
-        value: growthStr,
-        sub: growthSub,
-      },
-      {
-        label: "Optimization Opportunity",
-        value: result.kpis[1]?.value || `${sym}0`,
-        sub: `${riskSharePct} variance / at-risk value`,
-        highlight: totalRiskVal > 0,
-      },
-      {
-        label: "Exception / Outlier Rate",
-        value: anomRate,
-        sub: `${highCount} HIGH · ${medCount} MEDIUM`,
-      },
-    ];
+    let sixKpis = [];
+    if (result.mode === "finance") {
+      const compliancePct = Math.max(0, 100 - Math.min(100, (uniqueFlaggedCount / rowCount) * 100)).toFixed(1) + "%";
+      sixKpis = [
+        {
+          label: "Total Audited Spend",
+          value: `${sym}${Math.round(totalNumeric).toLocaleString("en-US")}`,
+          sub: `${rawFiltered.length.toLocaleString("en-US")} invoices · ${entTotals.size} entities`,
+        },
+        {
+          label: "Vendor / Entity Concentration",
+          value: topSeg ? topSeg[0] : "N/A",
+          sub: topSeg ? `${topSegShare} of total spend` : "No segment data",
+        },
+        {
+          label: "Duplicate / Anomaly Exposure",
+          value: kpi2.value || `${sym}0`,
+          sub: `${riskSharePct} of audited spend`,
+          highlight: totalRiskVal > 0,
+        },
+        {
+          label: "Primary Variance Driver",
+          value: kpi3.value || "None",
+          sub: kpi3.sub || "No variance driver",
+        },
+        {
+          label: "Audit Compliance Rate",
+          value: compliancePct,
+          sub: `${highCount} HIGH · ${medCount} MEDIUM`,
+        },
+        {
+          label: "Average Invoice Value",
+          value: `${sym}${Math.round(avgVal).toLocaleString("en-US")}`,
+          sub: `Peak invoice: ${sym}${Math.round(maxVal).toLocaleString("en-US")}`,
+        },
+      ];
+    } else if (result.mode === "consumer") {
+      sixKpis = [
+        {
+          label: "Total Transaction Value",
+          value: `${sym}${Math.round(totalNumeric).toLocaleString("en-US")}`,
+          sub: `${rawFiltered.length.toLocaleString("en-US")} orders · ${entTotals.size} items`,
+        },
+        {
+          label: "Average Order Value (AOV)",
+          value: `${sym}${Math.round(avgVal).toLocaleString("en-US")}`,
+          sub: `Peak order: ${sym}${Math.round(maxVal).toLocaleString("en-US")}`,
+        },
+        {
+          label: "Top Spend Item / Segment",
+          value: topSeg ? topSeg[0] : "N/A",
+          sub: topSeg ? `${topSegShare} share` : "No segment data",
+        },
+        {
+          label: "Peak Spend Day",
+          value: dayBuckets[peakDayIdx] > 0 ? `${dayNames[peakDayIdx]} (${peakDayShare})` : "N/A",
+          sub: "Highest day-of-week spend",
+        },
+        {
+          label: "High-Value Orders (>1.5× AOV)",
+          value: highValuePct,
+          sub: `${highValueCount.toLocaleString("en-US")} orders above ${sym}${Math.round(avgVal * 1.5).toLocaleString("en-US")}`,
+        },
+        {
+          label: "Impulse / Inflation Impact",
+          value: kpi2.value || `${sym}0`,
+          sub: `${highCount} HIGH · ${medCount} MEDIUM`,
+          highlight: totalRiskVal > 0,
+        },
+      ];
+    } else {
+      sixKpis = [
+        {
+          label: "Total Revenue / Volume",
+          value: `${sym}${Math.round(totalNumeric).toLocaleString("en-US")}`,
+          sub: `${rawFiltered.length.toLocaleString("en-US")} records · ${entTotals.size} segments`,
+        },
+        {
+          label: "Average Record Value",
+          value: `${sym}${Math.round(avgVal).toLocaleString("en-US")}`,
+          sub: `Peak single record: ${sym}${Math.round(maxVal).toLocaleString("en-US")}`,
+        },
+        {
+          label: "Top Performing Segment",
+          value: topSeg ? topSeg[0] : "N/A",
+          sub: topSeg ? `${topSegShare} share` : "No segment data",
+        },
+        {
+          label: "Period-over-Period Trend",
+          value: growthStr,
+          sub: growthSub,
+        },
+        {
+          label: "Baseline Variance (>25%)",
+          value: kpi2.value || `${sym}0`,
+          sub: `${riskSharePct} variance vs avg`,
+          highlight: totalRiskVal > 0,
+        },
+        {
+          label: "Exception / Outlier Rate",
+          value: anomRate,
+          sub: `${highCount} HIGH · ${medCount} MEDIUM`,
+        },
+      ];
+    }
 
     function formatKpiCompactHeadline(valStr) {
       const s = String(valStr ?? "");
       const m = s.match(/^([$₹]|RM|€|£)\s*([\d,]+(?:\.\d+)?)$/);
       if (!m) return { main: esc(s), exact: "" };
-      const sym = m[1];
+      const symPart = m[1];
       const n = Number(m[2].replace(/,/g, ""));
       if (!Number.isFinite(n) || n < 1000) return { main: esc(s), exact: "" };
       let compact = "";
       if (n >= 1e9) compact = `${(n / 1e9).toFixed(1).replace(/\.0$/, "")}B`;
       else if (n >= 1e6) compact = `${(n / 1e6).toFixed(1).replace(/\.0$/, "")}M`;
       else compact = `${(n / 1e3).toFixed(1).replace(/\.0$/, "")}K`;
-      return { main: esc(`${sym}${compact}`), exact: s };
+      return { main: esc(`${symPart}${compact}`), exact: s };
     }
 
     els.kpiGrid.innerHTML = sixKpis
@@ -488,20 +579,22 @@
       els.extraKpiGrid.innerHTML = extraCols
         .slice(0, 6)
         .map((col) => {
-          const isRateOrPrice = /(price|rate|pct|percent|avg|ratio)/i.test(col);
+          const isAvgOnly = /(price|rate|pct|percent|avg|ratio|dti|term|length|grade|age|tenure|score|weight)/i.test(col);
           const sum = rawFiltered.reduce((acc, r) => acc + (toNumeric(r[col]) || 0), 0);
           const avg = sum / rowCount;
-          const label = isRateOrPrice ? `Avg ${prettyLabel(col)}` : `Total ${prettyLabel(col)}`;
-          const valDisplay = isRateOrPrice
-            ? `${/(price)/i.test(col) ? sym : ""}${avg.toFixed(1)}`
-            : Math.round(sum).toLocaleString("en-US");
-          const subDisplay = isRateOrPrice
-            ? `Across ${rowCount} records`
-            : `Avg: ${avg.toFixed(2)} per row`;
+          const isMoneyCol = /(income|installment|payment|salary|profit|revenue|cost|price|amount|spend|sales)/i.test(col);
+          const label = isAvgOnly ? `Avg ${prettyLabel(col)}` : `Total ${prettyLabel(col)}`;
+          const rawVal = isAvgOnly
+            ? `${isMoneyCol ? sym : ""}${Math.round(avg * 100) / 100}`
+            : `${isMoneyCol ? sym : ""}${Math.round(sum).toLocaleString("en-US")}`;
+          const fmtExtra = formatKpiCompactHeadline(rawVal);
+          const subDisplay = isAvgOnly
+            ? `Across ${rowCount.toLocaleString("en-US")} records`
+            : `Avg: ${isMoneyCol ? sym : ""}${avg.toFixed(1)} per row`;
           return `
-            <article class="ls-kpi">
+            <article class="ls-kpi" title="${esc(fmtExtra.exact || rawVal)}">
               <div class="ls-kpi-label">${esc(label)}</div>
-              <div class="ls-kpi-val">${esc(valDisplay)}</div>
+              <div class="ls-kpi-val">${fmtExtra.main}</div>
               <div class="ls-kpi-sub">${esc(subDisplay)}</div>
             </article>`;
         })
