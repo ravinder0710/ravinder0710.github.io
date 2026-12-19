@@ -166,12 +166,12 @@
         flagged.push({
           date: dk,
           entity: svc,
-          driver: `Cost Spike · ${svc}`,
+          driver: `Variance · ${svc}`,
           metricDisplay: `${fmtMoney(cost, "$")} (+${pct}%)`,
           severity: pct >= 60 ? "HIGH" : "MEDIUM",
-          reason: `FinOps Cost Spike (+${pct}% above ${svc} avg ${fmtMoney(avgCost, "$")})`,
+          reason: `Above-baseline spike (+${pct}% vs ${svc} avg ${fmtMoney(avgCost, "$")})`,
           savings: Math.round(delta * 100) / 100,
-          action: `Audit ${svc} scaling / egress burst`,
+          action: `Review ${svc} volume & pricing drivers`,
         });
         anomalyDates.add(dk);
       }

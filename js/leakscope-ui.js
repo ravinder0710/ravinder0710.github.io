@@ -14,6 +14,7 @@
     customHeaders: [],
     customFileName: "",
     severityFilter: "ALL",
+    tableMode: "findings",
     tableView: "all",
     visibleLimit: 20,
     randomSeedRows: null,
@@ -72,8 +73,10 @@
     dayTitle: document.getElementById("dayChartTitle"),
     paretoTitle: document.getElementById("paretoChartTitle"),
     filterBtns: document.querySelectorAll(".ls-filter-btn[data-sev]"),
+    tmodeBtns: document.querySelectorAll(".ls-filter-btn[data-tmode]"),
     viewBtns: document.querySelectorAll(".ls-filter-btn[data-view]"),
     searchInput: document.getElementById("tableSearch"),
+    tableHead: document.getElementById("tableHead"),
     tableBody: document.getElementById("flaggedTableBody"),
     tableCountTag: document.getElementById("tableCountTag"),
     showMoreBtn: document.getElementById("showMoreBtn"),
@@ -866,8 +869,86 @@
   }
 
   function renderTable() {
-    const flagged = (state.lastResult && state.lastResult.flagged) || [];
     const q = state.searchQuery.trim().toLowerCase();
+
+    if (state.tableMode === "raw") {
+      const rawRows = applyDynamicFilters(getRawDataset());
+      if (!rawRows.length) {
+        els.tableHead.innerHTML = "<tr><th>No Data</th></tr>";
+        els.tableBody.innerHTML = `<tr><td class="ls-mono" style="color:var(--ink-2);padding:18px 8px;">No records found.</td></tr>`;
+        els.tableCountTag.textContent = "0 rows";
+        els.showMoreBtn.style.display = "none";
+        return;
+      }
+
+      const cols = Object.keys(rawRows[0]).filter((k) => k !== "_source_file").slice(0, 9);
+      const amtCol = state.rawCustomRows
+        ? els.mapAmount.value
+        : state.mode === "finance"
+        ? "total_amount"
+        : state.mode === "consumer"
+        ? "total_spend"
+        : "cost_usd";
+
+      const filteredRaw = rawRows.filter((row) => {
+        if (!q) return true;
+        return cols.some((c) => String(row[c] ?? "").toLowerCase().includes(q));
+      });
+
+      let displayRaw = filteredRaw;
+      if (state.tableView === "top10") {
+        displayRaw = [...filteredRaw]
+          .sort((a, b) => (Number(b[amtCol]) || 0) - (Number(a[amtCol]) || 0))
+          .slice(0, 10);
+        els.showMoreBtn.style.display = "none";
+        els.tableCountTag.textContent = `Top ${displayRaw.length} by ${prettyLabel(amtCol)} (out of ${filteredRaw.length})`;
+      } else if (state.tableView === "bottom10") {
+        displayRaw = [...filteredRaw]
+          .sort((a, b) => (Number(a[amtCol]) || 0) - (Number(b[amtCol]) || 0))
+          .slice(0, 10);
+        els.showMoreBtn.style.display = "none";
+        els.tableCountTag.textContent = `Bottom ${displayRaw.length} by ${prettyLabel(amtCol)} (out of ${filteredRaw.length})`;
+      } else if (state.tableView === "random20") {
+        if (!state.randomSeedRows) {
+          const pool = [...filteredRaw];
+          for (let i = pool.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [pool[i], pool[j]] = [pool[j], pool[i]];
+          }
+          state.randomSeedRows = pool.slice(0, 20);
+        }
+        displayRaw = state.randomSeedRows;
+        els.showMoreBtn.style.display = "none";
+        els.tableCountTag.textContent = `Random ${displayRaw.length} raw records (out of ${filteredRaw.length})`;
+      } else {
+        displayRaw = filteredRaw.slice(0, state.visibleLimit);
+        els.showMoreBtn.style.display = state.visibleLimit < filteredRaw.length ? "inline-block" : "none";
+        els.tableCountTag.textContent = `Showing ${displayRaw.length} of ${filteredRaw.length} raw records (CSV sequence)`;
+      }
+
+      els.tableHead.innerHTML = `<tr>${cols.map((c) => `<th>${esc(prettyLabel(c))}</th>`).join("")}</tr>`;
+      els.tableBody.innerHTML = displayRaw
+        .map(
+          (row) =>
+            `<tr>${cols
+              .map((c) => `<td class="ls-mono">${esc(row[c] ?? "")}</td>`)
+              .join("")}</tr>`
+        )
+        .join("");
+      return;
+    }
+
+    els.tableHead.innerHTML = `
+      <tr>
+        <th>Date</th>
+        <th>Entity / Service</th>
+        <th>Metric / Amount</th>
+        <th>Severity</th>
+        <th>Insight / Variance Finding</th>
+        <th>Impact &amp; Recommended Action</th>
+      </tr>`;
+
+    const flagged = (state.lastResult && state.lastResult.flagged) || [];
 
     const filtered = flagged.filter((row) => {
       if (state.severityFilter !== "ALL" && row.severity !== state.severityFilter) {
@@ -1170,6 +1251,18 @@
     els.sourceTag.textContent = "Source: Built-in Sample Dataset";
     runAndRender();
     showToast("Reset to built-in sample dataset.");
+  });
+
+  els.tmodeBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.tableMode = btn.dataset.tmode;
+      state.visibleLimit = 20;
+      state.randomSeedRows = null;
+      els.tmodeBtns.forEach((b) =>
+        b.classList.toggle("is-active", b.dataset.tmode === state.tableMode)
+      );
+      renderTable();
+    });
   });
 
   els.filterBtns.forEach((btn) => {

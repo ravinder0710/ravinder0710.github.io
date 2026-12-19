@@ -550,10 +550,13 @@
       </section>
     </div>
 
-    <!-- Row 3: Flagged Leaks & Action Table -->
-    <section class="ls-card" aria-label="Flagged Leaks Table">
+    <!-- Row 3: Flagged Insights & Raw Data Explorer Table -->
+    <section class="ls-card" aria-label="Audit and Raw Data Table">
       <div class="ls-table-controls">
         <div class="ls-filters">
+          <button class="ls-filter-btn is-active" data-tmode="findings" type="button">Audit Findings</button>
+          <button class="ls-filter-btn" data-tmode="raw" type="button">Raw Data (CSV)</button>
+          <span style="width:1px;height:20px;background:var(--hair-strong);margin:0 4px;"></span>
           <button class="ls-filter-btn is-active" data-sev="ALL" type="button">All</button>
           <button class="ls-filter-btn" data-sev="HIGH" type="button">HIGH</button>
           <button class="ls-filter-btn" data-sev="MEDIUM" type="button">MEDIUM</button>
@@ -563,11 +566,11 @@
           <button class="ls-filter-btn" data-view="bottom10" type="button">Bottom 10</button>
           <button class="ls-filter-btn" data-view="random20" type="button">Random 20</button>
         </div>
-        <input class="ls-search" id="tableSearch" type="search" placeholder="Search entity or reason..." />
+        <input class="ls-search" id="tableSearch" type="search" placeholder="Search any column or finding..." />
       </div>
       <div class="ls-table-wrap">
         <table class="ls-table">
-          <thead>
+          <thead id="tableHead">
             <tr>
               <th>Date</th>
               <th>Entity / Service</th>
