@@ -1564,73 +1564,89 @@
     return bestIdx;
   }
 
+  function normKey(name) {
+    return String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  }
+
   function autoJoinStarSchema(factTable, allTables) {
     if (!allTables || allTables.length <= 1) {
       return { rows: factTable.rows, headers: factTable.fields, joinedDims: [] };
     }
 
-    const factFieldsLower = new Map();
-    factTable.fields.forEach((f) => factFieldsLower.set(f.toLowerCase(), f));
-
-    // Identify joinable dimension tables (smaller tables sharing an ID/Key/Code or exact key column)
-    const joinPlans = [];
-    allTables.forEach((dim) => {
-      if (dim === factTable || !dim.rows.length || dim.rows.length > 50000) return;
-      const keyCandidates = dim.fields.filter((df) => {
-        const low = df.toLowerCase();
-        if (!factFieldsLower.has(low)) return false;
-        return /(id|key|code|branch|product|customer|date|channel|region|store|item|vendor)$/i.test(low) || dim.rows.length <= 5000;
-      });
-      if (!keyCandidates.length) return;
-      // Pick best key (prefer *_id / *_key / *_code)
-      const bestDimKey =
-        keyCandidates.find((k) => /(id|key|code)$/i.test(k)) || keyCandidates[0];
-      const factKey = factFieldsLower.get(bestDimKey.toLowerCase());
-
-      const lookup = new Map();
-      dim.rows.forEach((dr) => {
-        const kv = dr[bestDimKey];
-        if (kv !== null && kv !== undefined && kv !== "") {
-          lookup.set(String(kv).trim().toLowerCase(), dr);
-        }
-      });
-      if (lookup.size > 0) {
-        joinPlans.push({
-          dimName: dim.name,
-          factKey,
-          dimKey: bestDimKey,
-          dimFields: dim.fields.filter((f) => f !== bestDimKey && f !== "_source_file" && !factFieldsLower.has(f.toLowerCase())),
-          lookup,
-        });
-      }
+    const factFieldsNorm = new Map();
+    const factFieldsExactLow = new Set();
+    factTable.fields.forEach((f) => {
+      factFieldsNorm.set(normKey(f), f);
+      factFieldsExactLow.add(f.toLowerCase());
     });
 
-    if (!joinPlans.length) {
-      return { rows: factTable.rows, headers: factTable.fields, joinedDims: [] };
+    // Multi-pass SQL Left-Join (supports Star + 2-hop Snowflake schemas + space/underscore key matching)
+    let workingRows = factTable.rows.map((fr) => ({ ...fr }));
+    const headerSet = new Set(factTable.fields);
+    const joinedDims = [];
+    const usedDims = new Set([factTable]);
+
+    for (let pass = 0; pass < 2; pass++) {
+      let joinedInPass = 0;
+      allTables.forEach((dim) => {
+        if (usedDims.has(dim) || !dim.rows.length || dim.rows.length > 50000) return;
+
+        // Re-index current working headers after each pass for 2-hop snowflake joins
+        const curNorm = new Map();
+        const curLow = new Set();
+        headerSet.forEach((f) => {
+          curNorm.set(normKey(f), f);
+          curLow.add(f.toLowerCase());
+        });
+
+        const keyCandidates = dim.fields.filter((df) => {
+          const nk = normKey(df);
+          if (!curNorm.has(nk)) return false;
+          return /(id|key|code|branch|product|customer|date|channel|region|store|item|vendor|city|state|provider|department|insurance)$/i.test(df.trim()) || dim.rows.length <= 5000;
+        });
+        if (!keyCandidates.length) return;
+
+        const bestDimKey =
+          keyCandidates.find((k) => /(id|key|code)$/i.test(k.trim())) || keyCandidates[0];
+        const factKey = curNorm.get(normKey(bestDimKey));
+
+        const lookup = new Map();
+        dim.rows.forEach((dr) => {
+          const kv = dr[bestDimKey];
+          if (kv !== null && kv !== undefined && kv !== "") {
+            lookup.set(String(kv).trim().toLowerCase(), dr);
+          }
+        });
+        if (!lookup.size) return;
+
+        const dimFields = dim.fields.filter(
+          (f) => normKey(f) !== normKey(bestDimKey) && f !== "_source_file" && !curLow.has(f.toLowerCase())
+        );
+        if (!dimFields.length) return;
+
+        workingRows.forEach((wr) => {
+          const kv = wr[factKey];
+          if (kv === null || kv === undefined || kv === "") return;
+          const match = lookup.get(String(kv).trim().toLowerCase());
+          if (match) {
+            for (const df of dimFields) {
+              wr[df] = match[df];
+            }
+          }
+        });
+
+        dimFields.forEach((df) => headerSet.add(df));
+        joinedDims.push(`${dim.name} (${factKey})`);
+        usedDims.add(dim);
+        joinedInPass++;
+      });
+      if (!joinedInPass) break;
     }
 
-    const joinedRows = factTable.rows.map((fr) => {
-      const out = { ...fr };
-      for (const jp of joinPlans) {
-        const kv = fr[jp.factKey];
-        if (kv === null || kv === undefined || kv === "") continue;
-        const match = jp.lookup.get(String(kv).trim().toLowerCase());
-        if (match) {
-          for (const df of jp.dimFields) {
-            out[df] = match[df];
-          }
-        }
-      }
-      return out;
-    });
-
-    const headerSet = new Set(factTable.fields);
-    joinPlans.forEach((jp) => jp.dimFields.forEach((df) => headerSet.add(df)));
-
     return {
-      rows: joinedRows,
+      rows: workingRows,
       headers: Array.from(headerSet),
-      joinedDims: joinPlans.map((jp) => `${jp.dimName} (${jp.factKey})`),
+      joinedDims,
     };
   }
 
