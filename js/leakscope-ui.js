@@ -2054,36 +2054,36 @@
     if (!files.length) return;
 
     const parseFile = (file) =>
-      new Promise(async (resolve) => {
+      new Promise((resolve) => {
         if (els.sourceTag) els.sourceTag.textContent = `Parsing ${file.name}...`;
         try {
-          const MAX_BYTES = 12 * 1024 * 1024; // 12 MB safe browser cap for 1M+ row Kaggle CSVs
-          const isSliced = file.size > MAX_BYTES;
-          let inputForPapa = file;
-          if (isSliced) {
-            const chunkText = await file.slice(0, MAX_BYTES).text();
-            const lastNl = chunkText.lastIndexOf("\n");
-            inputForPapa = lastNl > 0 ? chunkText.slice(0, lastNl) : chunkText;
-          }
-          setTimeout(() => {
-            Papa.parse(inputForPapa, {
-              header: true,
-              dynamicTyping: true,
-              skipEmptyLines: true,
-              preview: 75000,
-              complete: (res) => {
-                const rawData = res.data || [];
-                const rows = rawData.map((r) => ({ ...r, _source_file: file.name }));
-                const fields = (res.meta.fields || (rows[0] ? Object.keys(rows[0]) : [])).filter((f) => f && f !== "_source_file");
-                if (isSliced || rawData.length >= 75000) {
-                  const mb = Math.round(file.size / 1048576);
-                  showToast(`${file.name} (${mb}MB): loaded ${rows.length.toLocaleString("en-US")} rows cleanly for instant browser audit.`);
-                }
-                resolve({ name: file.name, rows, fields, ok: rows.length > 0 });
-              },
-              error: () => resolve({ name: file.name, rows: [], fields: [], ok: false }),
-            });
-          }, 20);
+          Papa.parse(file, {
+            header: true,
+            dynamicTyping: true,
+            skipEmptyLines: true,
+            worker: true,
+            complete: (res) => {
+              const rawData = res.data || [];
+              const rows = rawData.map((r) => ({ ...r, _source_file: file.name }));
+              const fields = (res.meta.fields || (rows[0] ? Object.keys(rows[0]) : [])).filter((f) => f && f !== "_source_file");
+              resolve({ name: file.name, rows, fields, ok: rows.length > 0 });
+            },
+            error: () => {
+              // Fallback without worker if CDN worker blocked by CSP/offline
+              Papa.parse(file, {
+                header: true,
+                dynamicTyping: true,
+                skipEmptyLines: true,
+                complete: (res) => {
+                  const rawData = res.data || [];
+                  const rows = rawData.map((r) => ({ ...r, _source_file: file.name }));
+                  const fields = (res.meta.fields || (rows[0] ? Object.keys(rows[0]) : [])).filter((f) => f && f !== "_source_file");
+                  resolve({ name: file.name, rows, fields, ok: rows.length > 0 });
+                },
+                error: () => resolve({ name: file.name, rows: [], fields: [], ok: false }),
+              });
+            },
+          });
         } catch {
           resolve({ name: file.name, rows: [], fields: [], ok: false });
         }
