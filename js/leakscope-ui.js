@@ -1859,7 +1859,7 @@
       ? normalizeCustomRows(rawFiltered, state.mode)
       : rawFiltered;
     const result = window.LeakScopeEngine.runAudit(state.mode, rows);
-    renderCleanDiagnostics(getRawDataset());
+    if (els.cleanStudioBar && els.cleanStudioBar.style.display === "flex") renderCleanDiagnostics(getRawDataset());
     if (els.colProfileBar && els.colProfileBar.style.display === "flex") renderColumnProfile(getRawDataset());
     if (els.codeGenBar && els.codeGenBar.style.display === "flex") renderAutoSqlDax(getRawDataset());
     const activeCurrency = detectCurrency(
@@ -2055,17 +2055,25 @@
 
     const parseFile = (file) =>
       new Promise((resolve) => {
-        Papa.parse(file, {
-          header: true,
-          dynamicTyping: true,
-          skipEmptyLines: true,
-          complete: (res) => {
-            const rows = (res.data || []).map((r) => ({ ...r, _source_file: file.name }));
-            const fields = (res.meta.fields || (rows[0] ? Object.keys(rows[0]) : [])).filter((f) => f && f !== "_source_file");
-            resolve({ name: file.name, rows, fields, ok: rows.length > 0 });
-          },
-          error: () => resolve({ name: file.name, rows: [], fields: [], ok: false }),
-        });
+        if (els.sourceTag) els.sourceTag.textContent = `Parsing ${file.name}...`;
+        setTimeout(() => {
+          Papa.parse(file, {
+            header: true,
+            dynamicTyping: true,
+            skipEmptyLines: true,
+            preview: 75000,
+            complete: (res) => {
+              const rawData = res.data || [];
+              const rows = rawData.map((r) => ({ ...r, _source_file: file.name }));
+              const fields = (res.meta.fields || (rows[0] ? Object.keys(rows[0]) : [])).filter((f) => f && f !== "_source_file");
+              if (rawData.length >= 75000) {
+                showToast(`${file.name}: capped at 75,000 rows for smooth browser speed.`);
+              }
+              resolve({ name: file.name, rows, fields, ok: rows.length > 0 });
+            },
+            error: () => resolve({ name: file.name, rows: [], fields: [], ok: false }),
+          });
+        }, 20);
       });
 
     const results = (await Promise.all(files.map(parseFile))).filter((r) => r.ok);
@@ -2286,7 +2294,8 @@
     let dirtyTextCount = 0;
     let badDateCount = 0;
 
-    rows.forEach((r) => {
+    const scanSlice = rows.length > 15000 ? rows.slice(0, 15000) : rows;
+    scanSlice.forEach((r) => {
       const sig = keys.map((k) => String(r[k] ?? "").trim()).join("|");
       if (seen.has(sig)) dupCount += 1;
       else seen.add(sig);
@@ -2309,7 +2318,7 @@
       }
     });
 
-    const totalCells = Math.max(1, rows.length * keys.length);
+    const totalCells = Math.max(1, scanSlice.length * keys.length);
     const issueWeight = dupCount * keys.length + nullCount + dirtyNumCount + dirtyTextCount + badDateCount;
     const healthPct = Math.max(0, Math.min(100, Math.round((1 - issueWeight / totalCells) * 1000) / 10));
     return { totalRows: rows.length, totalCols: keys.length, dupCount, nullCount, dirtyNumCount, dirtyTextCount, badDateCount, healthPct };
@@ -2474,7 +2483,8 @@
   function renderColumnProfile(rows) {
     if (!els.colProfileBody || !rows || !rows.length) return;
     const keys = Object.keys(rows[0]).filter((k) => k !== "_source_file");
-    const total = rows.length;
+    const sampleRows = rows.length > 15000 ? rows.slice(0, 15000) : rows;
+    const total = sampleRows.length;
     const dateKey = (state.rawCustomRows && els.mapDate && els.mapDate.value) || keys.find((k) => /(date|time|timestamp)/i.test(k));
 
     els.colProfileBody.innerHTML = keys
@@ -2483,7 +2493,7 @@
         const uniq = new Set();
         const nums = [];
         const samples = [];
-        rows.forEach((r) => {
+        sampleRows.forEach((r) => {
           const v = r[k];
           if (isNullishCell(v)) {
             nulls += 1;
