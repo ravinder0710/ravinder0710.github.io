@@ -455,23 +455,138 @@
   els.abGroupBSel.addEventListener("change", () => renderAbSection(activeRows, getNumericCols(activeRows), false));
 
   if (els.labFileInput) {
-    els.labFileInput.addEventListener("change", async (e) => {
-      const f = e.target.files && e.target.files[0];
-      if (!f) return;
+    const normKey = (name) => String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const formatExcelDate = (d) => {
+      if (!(d instanceof Date) || Number.isNaN(d.getTime())) return d;
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    };
+
+    const parseOneFile = async (f) => {
       if (/\.(xlsx|xls)$/i.test(f.name) && typeof XLSX !== "undefined") {
-        const buf = await f.arrayBuffer();
-        const wb = XLSX.read(buf, { type: "array", cellDates: true });
-        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" });
-        if (rows.length) renderAll(rows, `Uploaded: ${f.name}`);
-      } else {
+        try {
+          const buf = await f.arrayBuffer();
+          const wb = XLSX.read(buf, { type: "array", cellDates: true });
+          const out = [];
+          wb.SheetNames.forEach((sheetName) => {
+            const raw = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: "" });
+            if (!raw.length) return;
+            const tableName = wb.SheetNames.length > 1 ? `${f.name} [${sheetName}]` : f.name;
+            const fields = Object.keys(raw[0]).filter((k) => k && k !== "_source_file");
+            const rows = raw.map((r) => {
+              const clean = { _source_file: tableName };
+              fields.forEach((k) => { clean[k] = r[k] instanceof Date ? formatExcelDate(r[k]) : r[k]; });
+              return clean;
+            });
+            out.push({ name: tableName, rows, fields });
+          });
+          return out;
+        } catch {
+          return [];
+        }
+      }
+      return new Promise((resolve) => {
         Papa.parse(f, {
           header: true,
           dynamicTyping: true,
           skipEmptyLines: true,
           worker: true,
           complete: (res) => {
-            if (res.data && res.data.length) renderAll(res.data, `Uploaded: ${f.name}`);
+            const raw = res.data || [];
+            if (!raw.length) return resolve([]);
+            const fields = (res.meta.fields || Object.keys(raw[0])).filter((k) => k && k !== "_source_file");
+            resolve([{ name: f.name, rows: raw.map((r) => ({ ...r, _source_file: f.name })), fields }]);
           },
+          error: () => {
+            Papa.parse(f, {
+              header: true,
+              dynamicTyping: true,
+              skipEmptyLines: true,
+              complete: (res) => {
+                const raw = res.data || [];
+                if (!raw.length) return resolve([]);
+                const fields = (res.meta.fields || Object.keys(raw[0])).filter((k) => k && k !== "_source_file");
+                resolve([{ name: f.name, rows: raw.map((r) => ({ ...r, _source_file: f.name })), fields }]);
+              },
+              error: () => resolve([]),
+            });
+          },
+        });
+      });
+    };
+
+    els.labFileInput.addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      if (els.labSourceTag) els.labSourceTag.textContent = `Parsing ${files.length} file(s)...`;
+
+      const parsed = (await Promise.all(files.map(parseOneFile))).flat().filter((t) => t.rows.length > 0);
+      if (!parsed.length) return;
+
+      const schemaGroups = new Map();
+      parsed.forEach((t) => {
+        const sig = [...t.fields].sort().join("|");
+        if (!schemaGroups.has(sig)) {
+          schemaGroups.set(sig, { name: t.name, rows: [...t.rows], fields: t.fields, count: 1 });
+        } else {
+          const g = schemaGroups.get(sig);
+          g.rows.push(...t.rows);
+          g.count += 1;
+          g.name = `${g.count} merged files (${t.name}...)`;
+        }
+      });
+
+      const tables = Array.from(schemaGroups.values());
+      tables.sort((a, b) => b.rows.length - a.rows.length);
+      const fact = tables[0];
+      let workingRows = fact.rows.map((r) => ({ ...r }));
+      const headerSet = new Set(fact.fields);
+      const used = new Set([fact]);
+      let joinedCount = 0;
+
+      for (let pass = 0; pass < 2; pass++) {
+        let joinedPass = 0;
+        tables.forEach((dim) => {
+          if (used.has(dim) || dim.rows.length > 50000) return;
+          const curNorm = new Map();
+          headerSet.forEach((h) => curNorm.set(normKey(h), h));
+          const keyCand = dim.fields.filter((df) => curNorm.has(normKey(df)) && (/(id|key|code|branch|product|customer|date|channel|region|city)$/i.test(df.trim()) || dim.rows.length <= 5000));
+          if (!keyCand.length) return;
+          const dimKey = keyCand.find((k) => /(id|key|code)$/i.test(k.trim())) || keyCand[0];
+          const factKey = curNorm.get(normKey(dimKey));
+          const lookup = new Map();
+          dim.rows.forEach((dr) => {
+            const kv = dr[dimKey];
+            if (kv !== null && kv !== undefined && kv !== "") {
+              const nk = String(kv).trim().toLowerCase();
+              if (!lookup.has(nk)) lookup.set(nk, dr);
+            }
+          });
+          const curLow = new Set(Array.from(headerSet).map((h) => h.toLowerCase()));
+          const dimFields = dim.fields.filter((f) => normKey(f) !== normKey(dimKey) && f !== "_source_file" && !curLow.has(f.toLowerCase()));
+          if (!lookup.size || !dimFields.length) return;
+          workingRows.forEach((wr) => {
+            const kv = wr[factKey];
+            if (kv === null || kv === undefined || kv === "") return;
+            const m = lookup.get(String(kv).trim().toLowerCase());
+            if (m) dimFields.forEach((df) => { wr[df] = m[df]; });
+          });
+          dimFields.forEach((df) => headerSet.add(df));
+          used.add(dim);
+          joinedCount++;
+          joinedPass++;
+        });
+        if (!joinedPass) break;
+      }
+
+      const label = joinedCount ? `${fact.name} (+${joinedCount} joined)` : fact.name;
+      renderAll(workingRows, `Uploaded: ${label}`);
+      if (window.SignalLensStore) {
+        window.SignalLensStore.saveActiveDataset({
+          name: fact.name,
+          headers: Array.from(headerSet),
+          rows: workingRows,
+          currency: activeCurrency,
+          factName: fact.name,
         });
       }
     });

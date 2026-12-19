@@ -71,8 +71,8 @@
         <p>Auto-synced with your active SignalLens dataset &mdash; <strong>1. Statistics &amp; Data Science</strong> &rarr; <strong>2. A/B Testing &amp; Group Comparison</strong> &rarr; <strong>3. Column Profile</strong>.</p>
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <label class="ls-file-label" for="labFileInput">Upload .CSV / .XLSX</label>
-        <input class="ls-file-input" id="labFileInput" type="file" accept=".csv,.xlsx,.xls,text/csv" />
+        <label class="ls-file-label" for="labFileInput">Upload .CSV / .XLSX File(s)</label>
+        <input class="ls-file-input" id="labFileInput" type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" multiple />
       </div>
     </header>
 
@@ -189,6 +189,6 @@
 
   <script src="js/leakscope-samples.js?v=9"></script>
   <script src="js/signallens-store.js?v=1"></script>
-  <script src="js/analytics-lab.js?v=1"></script>
+  <script src="js/analytics-lab.js?v=2"></script>
 </body>
 </html>
