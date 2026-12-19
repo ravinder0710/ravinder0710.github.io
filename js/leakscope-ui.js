@@ -91,6 +91,12 @@
       .replace(/"/g, "&quot;");
   }
 
+  function prettyLabel(col) {
+    return String(col || "")
+      .replace(/_/g, " ")
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+
   function showToast(msg) {
     els.toast.textContent = msg;
     setTimeout(() => {
@@ -224,10 +230,9 @@
           const v = String(r[col] ?? "").trim();
           if (v) freq.set(v, (freq.get(v) || 0) + 1);
         });
-        const vals = Array.from(freq.entries())
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 10)
-          .map(([v]) => v);
+        const sortedAll = Array.from(freq.entries()).sort((a, b) => b[1] - a[1]);
+        const vals = sortedAll.slice(0, 10).map(([v]) => v);
+        const capHint = sortedAll.length > 10 ? " (Top 10)" : "";
         const cur = state.slicerValues[col] || "";
         const opts = ['<option value="">All</option>']
           .concat(
@@ -239,7 +244,7 @@
           .join("");
         return `
           <div class="ls-field">
-            <label>${esc(col)} (Top 10)</label>
+            <label>${esc(prettyLabel(col))}${capHint}</label>
             <select data-slicer-col="${esc(col)}">${opts}</select>
           </div>`;
       })
@@ -378,7 +383,8 @@
 
     const totalRiskVal = Number(String(result.kpis[1]?.value || "0").replace(/[^0-9.-]/g, "")) || 0;
     const riskSharePct = totalNumeric > 0 ? ((totalRiskVal / totalNumeric) * 100).toFixed(1) + "%" : "0%";
-    const anomRate = ((result.flagged.length / rowCount) * 100).toFixed(1) + "%";
+    const uniqueFlaggedCount = new Set((result.flagged || []).map((f) => `${f.date}|${f.entity}`)).size;
+    const anomRate = Math.min(100, (uniqueFlaggedCount / rowCount) * 100).toFixed(1) + "%";
     const highCount = (result.flagged || []).filter((f) => f.severity === "HIGH").length;
     const medCount = (result.flagged || []).filter((f) => f.severity === "MEDIUM").length;
 
@@ -401,7 +407,7 @@
         sub: `Peak single record: ${sym}${Math.round(maxVal).toLocaleString("en-US")}`,
       },
       {
-        label: "Top Performing Segment",
+        label: result.mode === "consumer" ? "Top Spend Item" : "Top Performing Segment",
         value: topSeg ? topSeg[0] : "N/A",
         sub: topSeg
           ? `${sym}${Math.round(topSeg[1]).toLocaleString("en-US")} (${topSegShare} share)`
@@ -421,7 +427,7 @@
       {
         label: "Exception / Outlier Rate",
         value: anomRate,
-        sub: `${highCount} Critical · ${medCount} Moderate`,
+        sub: `${highCount} HIGH · ${medCount} MEDIUM`,
       },
     ];
 
@@ -462,13 +468,21 @@
       els.extraKpiGrid.innerHTML = extraCols
         .slice(0, 6)
         .map((col) => {
+          const isRateOrPrice = /(price|rate|pct|percent|avg|ratio)/i.test(col);
           const sum = rawFiltered.reduce((acc, r) => acc + (Number(r[col]) || 0), 0);
           const avg = sum / rowCount;
+          const label = isRateOrPrice ? `Avg ${prettyLabel(col)}` : `Total ${prettyLabel(col)}`;
+          const valDisplay = isRateOrPrice
+            ? `${/(price)/i.test(col) ? sym : ""}${avg.toFixed(1)}`
+            : Math.round(sum).toLocaleString("en-US");
+          const subDisplay = isRateOrPrice
+            ? `Across ${rowCount} records`
+            : `Avg: ${avg.toFixed(2)} per row`;
           return `
             <article class="ls-kpi">
-              <div class="ls-kpi-label">Total ${esc(col)}</div>
-              <div class="ls-kpi-val">${Math.round(sum).toLocaleString("en-US")}</div>
-              <div class="ls-kpi-sub">Avg: ${avg.toFixed(2)} per row</div>
+              <div class="ls-kpi-label">${esc(label)}</div>
+              <div class="ls-kpi-val">${esc(valDisplay)}</div>
+              <div class="ls-kpi-sub">${esc(subDisplay)}</div>
             </article>`;
         })
         .join("");
@@ -524,7 +538,14 @@
         plugins: { legend: { display: false } },
         scales: {
           x: { ticks: { maxTicksLimit: 8, color: "#5c564a" }, grid: { display: false } },
-          y: { ticks: { color: "#5c564a" }, grid: { color: "rgba(38,35,28,0.08)" } },
+          y: {
+            beginAtZero: true,
+            ticks: {
+              color: "#5c564a",
+              callback: (v) => `${result.currency || "$"}${Number(v).toLocaleString("en-US")}`,
+            },
+            grid: { color: "rgba(38,35,28,0.08)" },
+          },
         },
       },
     });
@@ -558,16 +579,36 @@
       },
     });
 
-    // 3. Donut Share Chart (Top Entities / Breakdown Share)
+    // 3. Donut Share Chart (Category / Entity Share — never duplicates breakdownChart)
     const palette = ["#a03f20", "#2f5d50", "#c97a3e", "#5b7c99", "#7b6d8d", "#4a4439", "#b88b4a"];
-    els.donutTitle.textContent = `Share Breakdown · ${result.breakdownTitle}`;
+    const filteredRaw = applyDynamicFilters(getRawDataset());
+    const amtCol = state.rawCustomRows
+      ? els.mapAmount.value
+      : result.mode === "finance"
+      ? "total_amount"
+      : result.mode === "consumer"
+      ? "total_spend"
+      : "cost_usd";
+    const rawKeysAll = filteredRaw[0] ? Object.keys(filteredRaw[0]).filter((k) => k !== "_source_file") : [];
+    const catCol =
+      rawKeysAll.find((k) => /^(category|product_category|department|tier)$/i.test(k)) ||
+      (state.rawCustomRows ? els.mapEntity.value : result.mode === "finance" ? "vendor" : result.mode === "consumer" ? "item" : "service");
+
+    const catMap = new Map();
+    filteredRaw.forEach((r) => {
+      const k = String(r[catCol] || "Other").trim();
+      catMap.set(k, (catMap.get(k) || 0) + (Number(r[amtCol]) || 1));
+    });
+    const catSorted = Array.from(catMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 7);
+
+    els.donutTitle.textContent = `Share Breakdown · ${prettyLabel(catCol)}`;
     state.donutChart = new Chart(els.donutCanvas, {
       type: "doughnut",
       data: {
-        labels: bdLabels.slice(0, 7),
+        labels: catSorted.map(([k]) => k),
         datasets: [
           {
-            data: bdValues.slice(0, 7),
+            data: catSorted.map(([, v]) => Math.round(v)),
             backgroundColor: palette,
             borderColor: "#fbf9f4",
             borderWidth: 2,
@@ -588,17 +629,9 @@
     });
 
     // 4. Outlier & Anomaly Scatter Chart
-    const filteredRaw = applyDynamicFilters(getRawDataset());
-    const amtCol = state.rawCustomRows
-      ? els.mapAmount.value
-      : result.mode === "finance"
-      ? "total_amount"
-      : result.mode === "consumer"
-      ? "total_spend"
-      : "cost_usd";
-    const flaggedSet = new Set((result.flagged || []).map((f) => `${f.date}|${f.entity}`));
     const normalPts = [];
     const alertPts = [];
+    const flaggedRows = result.flagged || [];
     filteredRaw.slice(0, 400).forEach((r, idx) => {
       const y = Number(r[amtCol]) || 0;
       const dStr = String(
@@ -614,15 +647,18 @@
             ? "item"
             : "service"
         ] || "Unknown"
+      ).toLowerCase();
+      const isFlagged = flaggedRows.some(
+        (f) => f.date === dStr && (f.entity.toLowerCase() === ent || f.entity.toLowerCase().includes(ent))
       );
-      if (flaggedSet.has(`${dStr}|${ent}`)) {
+      if (isFlagged) {
         alertPts.push({ x: idx + 1, y });
       } else {
         normalPts.push({ x: idx + 1, y });
       }
     });
 
-    els.scatterTitle.textContent = `Outlier Scatter (${amtCol || "Metric"})`;
+    els.scatterTitle.textContent = `Outlier Scatter · ${prettyLabel(amtCol || "Amount")}`;
     state.scatterChart = new Chart(els.scatterCanvas, {
       type: "scatter",
       data: {
@@ -649,7 +685,14 @@
         },
         scales: {
           x: { title: { display: true, text: "Row Sequence", color: "#5c564a" }, ticks: { color: "#5c564a" }, grid: { display: false } },
-          y: { ticks: { color: "#5c564a" }, grid: { color: "rgba(38,35,28,0.08)" } },
+          y: {
+            beginAtZero: true,
+            ticks: {
+              color: "#5c564a",
+              callback: (v) => `${result.currency || "$"}${Number(v).toLocaleString("en-US")}`,
+            },
+            grid: { color: "rgba(38,35,28,0.08)" },
+          },
         },
       },
     });
@@ -663,13 +706,16 @@
 
     if (geoCol && filteredRaw.length) {
       els.geoCard.style.display = "block";
+      const isTrueGeo = /(region|country|city|state|location|branch)/i.test(geoCol);
       const gMap = new Map();
       filteredRaw.forEach((r) => {
         const key = String(r[geoCol] || "Unknown").trim();
         gMap.set(key, (gMap.get(key) || 0) + (Number(r[amtCol]) || 1));
       });
       const gSorted = Array.from(gMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 10);
-      els.geoTitle.textContent = `Geo / Segment Breakdown (${geoCol})`;
+      els.geoTitle.textContent = isTrueGeo
+        ? `Geo Breakdown · ${prettyLabel(geoCol)}`
+        : `Channel / Platform Breakdown · ${prettyLabel(geoCol)}`;
       state.geoChart = new Chart(els.geoCanvas, {
         type: "bar",
         data: {
@@ -721,17 +767,16 @@
       });
     } else {
       const highCnt = (result.flagged || []).filter((f) => f.severity === "HIGH").length;
-      const medCnt = (result.flagged || []).filter((f) => f.severity === "MEDIUM").length;
-      const normCnt = Math.max(0, filteredRaw.length - highCnt - medCnt);
-      els.funnelGeoTitle.textContent = "Audit Funnel (Total -> Flagged -> High Risk)";
+      const uniqueFlagged = new Set((result.flagged || []).map((f) => `${f.date}|${f.entity}`)).size;
+      els.funnelGeoTitle.textContent = "Audit Funnel (Total Records -> Flagged -> HIGH Risk)";
       state.funnelGeoChart = new Chart(els.funnelGeoCanvas, {
         type: "bar",
         data: {
-          labels: ["Total Audited", "Normal / Clean", "MEDIUM Flags", "HIGH Risk Flags"],
+          labels: ["Total Records", "Unique Flagged Rows", "HIGH Priority Signals"],
           datasets: [
             {
-              data: [filteredRaw.length, normCnt, medCnt, highCnt],
-              backgroundColor: ["#26231c", "#2f5d50", "#c97a3e", "#a03f20"],
+              data: [filteredRaw.length, uniqueFlagged, highCnt],
+              backgroundColor: ["#26231c", "#c97a3e", "#a03f20"],
               borderRadius: 5,
             },
           ],
@@ -749,25 +794,26 @@
       });
     }
 
-    // 7 & 8. Bonus Charts (Day-of-Week Activity + Top Entities Volume)
+    // 7 & 8. Bonus Charts (Day-of-Week Transaction Count + Top Entities by Value)
     const dateColKey = state.rawCustomRows
       ? els.mapDate.value
       : result.mode === "consumer"
       ? "timestamp"
       : "date";
     const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    const dayTotals = [0, 0, 0, 0, 0, 0, 0];
+    const dayCounts = [0, 0, 0, 0, 0, 0, 0];
     filteredRaw.forEach((r) => {
       const d = new Date(String(r[dateColKey] || "").replace(" ", "T"));
       if (!Number.isNaN(d.getTime())) {
-        dayTotals[d.getDay()] += Number(r[amtCol]) || 1;
+        dayCounts[d.getDay()] += 1;
       }
     });
+    els.dayTitle.textContent = "Transaction Count by Day of Week";
     state.dayChart = new Chart(els.dayCanvas, {
       type: "bar",
       data: {
         labels: dayNames,
-        datasets: [{ data: dayTotals.map((v) => Math.round(v)), backgroundColor: "#7b6d8d", borderRadius: 5 }],
+        datasets: [{ data: dayCounts, backgroundColor: "#7b6d8d", borderRadius: 5 }],
       },
       options: {
         responsive: true,
@@ -775,7 +821,7 @@
         plugins: { legend: { display: false } },
         scales: {
           x: { ticks: { color: "#5c564a" }, grid: { display: false } },
-          y: { ticks: { color: "#5c564a" }, grid: { color: "rgba(38,35,28,0.08)" } },
+          y: { beginAtZero: true, ticks: { color: "#5c564a", precision: 0 }, grid: { color: "rgba(38,35,28,0.08)" } },
         },
       },
     });
@@ -793,7 +839,7 @@
       pMap.set(k, (pMap.get(k) || 0) + (Number(r[amtCol]) || 1));
     });
     const pSorted = Array.from(pMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
-    els.paretoTitle.textContent = `Top Entities by Volume (${entColKey})`;
+    els.paretoTitle.textContent = `Top ${prettyLabel(entColKey)} by Value (${result.currency || "$"})`;
     state.paretoChart = new Chart(els.paretoCanvas, {
       type: "bar",
       data: {
