@@ -466,12 +466,11 @@
     els.kpiGrid.innerHTML = sixKpis
       .map((k) => {
         const fmt = formatKpiCompactHeadline(k.value);
-        const subLine = fmt.exact ? `${fmt.exact} · ${k.sub}` : k.sub;
         return `
         <article class="ls-kpi ${k.highlight ? "is-alert" : ""}" title="${esc(fmt.exact || k.value)}">
           <div class="ls-kpi-label">${esc(k.label)}</div>
           <div class="ls-kpi-val">${fmt.main}</div>
-          <div class="ls-kpi-sub">${esc(subLine)}</div>
+          <div class="ls-kpi-sub">${esc(k.sub)}</div>
         </article>`;
       })
       .join("");
