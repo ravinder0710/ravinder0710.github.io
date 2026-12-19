@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SignalLens — Multi-Domain Anomaly &amp; Spend Audit Engine</title>
+  <meta name="description" content="100% browser-side, zero-backend anomaly and spend audit across Operations &amp; Cost, Vendor Finance, and Retail/Personal Spend." />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="css/archive.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--body);
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+    .ls-wrap {
+      width: 100%;
+      max-width: 1760px;
+      margin: 0 auto;
+      padding: 24px clamp(16px, 2.5vw, 40px) 64px;
+    }
+    .ls-topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--hair);
+    }
+    .ls-back {
+      font-family: var(--mono);
+      font-size: var(--fs-small);
+      color: var(--ink-2);
+      text-decoration: none;
+    }
+    .ls-back:hover { color: var(--clay); }
+    .ls-privacy {
+      font-family: var(--mono);
+      font-size: var(--fs-micro);
+      color: var(--pine);
+      border: 1px solid rgba(47, 93, 80, 0.35);
+      background: rgba(47, 93, 80, 0.08);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    .ls-hero {
+      padding: 24px 0 18px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+    }
+    .ls-hero h1 {
+      font-family: var(--display);
+      font-size: clamp(1.9rem, 3.4vw, 2.75rem);
+      margin: 0 0 6px;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+    }
+    .ls-hero p {
+      margin: 0;
+      color: var(--ink-2);
+      font-size: 1rem;
+      max-width: 62ch;
+    }
+    .ls-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .ls-tab {
+      font-family: var(--mono);
+      font-size: var(--fs-small);
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--hair-strong);
+      background: var(--plate);
+      color: var(--ink);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .ls-tab:hover { border-color: var(--clay); color: var(--clay); }
+    .ls-tab.is-active {
+      background: var(--ink);
+      color: var(--paper);
+      border-color: var(--ink);
+    }
+
+    /* CSV Upload & Mapper Bar */
+    .ls-upload-bar {
+      background: var(--plate-solid);
+      border: 1px solid var(--hair);
+      border-radius: 12px;
+      padding: 14px 18px;
+      margin-bottom: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .ls-upload-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+    .ls-file-label {
+      font-family: var(--mono);
+      font-size: var(--fs-small);
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: 1px dashed var(--clay);
+      color: var(--clay);
+      background: rgba(160, 63, 32, 0.06);
+      cursor: pointer;
+    }
+    .ls-file-label:hover { background: rgba(160, 63, 32, 0.12); }
+    .ls-file-input { display: none; }
+    .ls-source-tag {
+      font-family: var(--mono);
+      font-size: var(--fs-micro);
+      color: var(--ink-2);
+    }
+    .ls-btn {
+      font-family: var(--mono);
+      font-size: var(--fs-small);
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--hair-strong);
+      background: var(--paper);
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .ls-btn:hover { border-color: var(--ink); }
+    .ls-btn-primary {
+      background: var(--clay);
+      color: #fff;
+      border-color: var(--clay);
+    }
+    .ls-btn-primary:hover { opacity: 0.92; }
+
+    .ls-mapper {
+      width: 100%;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--hair);
+      display: none;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+      align-items: end;
+    }
+    .ls-mapper.is-open { display: grid; }
+    .ls-field label {
+      display: block;
+      font-family: var(--mono);
+      font-size: var(--fs-micro);
+      color: var(--ink-2);
+      margin-bottom: 4px;
+    }
+    .ls-field select {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--hair-strong);
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--mono);
+      font-size: var(--fs-small);
+    }
+
+    /* Row 1: 6 Executive KPI Cards */
+    .ls-kpis {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 1280px) { .ls-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 680px) { .ls-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 460px) { .ls-kpis { grid-template-columns: 1fr; } }
+    .ls-kpi {
+      background: var(--plate-solid);
+      border: 1px solid var(--hair);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .ls-kpi.is-alert {
+      border-color: rgba(160, 63, 32, 0.45);
+      background: rgba(160, 63, 32, 0.05);
+    }
+    .ls-kpi-label {
+      font-family: var(--mono);
+      font-size: var(--fs-micro);
+      color: var(--ink-2);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .ls-kpi-val {
+      font-family: var(--display);
+      font-size: clamp(1.08rem, 1.35vw, 1.42rem);
+      font-weight: 600;
+      margin: 6px 0 4px;
+      color: var(--ink);
+      line-height: 1.2;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 4px 6px;
+    }
+    .ls-kpi.is-alert .ls-kpi-val { color: var(--clay); }
+    .ls-kpi-sub {
+      font-family: var(--mono);
+      font-size: var(--fs-micro);
+      color: var(--ink-2);
+    }
+
+    /* Row 2: 2 Charts */
+    .ls-charts {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+    @media (max-width: 860px) { .ls-charts { grid-template-columns: 1fr; } }
+    .ls-card {
+      background: var(--plate-solid);
+      border: 1px solid var(--hair);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .ls-card-title {
+      font-family: var(--mono);
+      font-size: var(--fs-small);
+      color: var(--ink);
+      margin: 0 0 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .ls-chart-box {
+      position: relative;
+      height: 260px;
+      width: 100%;
+    }
+
+    /* Row 3: Flagged Table */
+    .ls-table-controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .ls-filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .ls-filter-btn {
+      font-family: var(--mono);
+      font-size: var(--fs-micro);
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--hair-strong);
+      background: var(--paper);
+      color: var(--ink-2);
+      cursor: pointer;
+    }
+    .ls-filter-btn.is-active {
+      background: var(--ink);
+      color: var(--paper);
+      border-color: var(--ink);
+    }
+    .ls-search {
+      font-family: var(--mono);
+      font-size: var(--fs-small);
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--hair-strong);
+      background: var(--paper);
+      color: var(--ink);
+      min-width: 220px;
+    }
+    .ls-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+    table.ls-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.92rem;
+    }
+    .ls-table th {
+      text-align: left;
+      font-family: var(--mono);
+      font-size: var(--fs-micro);
+      color: var(--ink-2);
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--hair-strong);
+      white-space: nowrap;
+    }
+    .ls-table td {
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--hair);
+      vertical-align: top;
+    }
+    .ls-table td:first-child,
+    .ls-table td:nth-child(3) {
+      white-space: nowrap;
+    }
+    .ls-mono { font-family: var(--mono); font-size: var(--fs-small); }
+    .ls-badge {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .ls-badge-high {
+      background: rgba(160, 63, 32, 0.14);
+      color: var(--clay);
+      border: 1px solid rgba(160, 63, 32, 0.35);
+    }
+    .ls-badge-medium {
+      background: rgba(196, 83, 46, 0.10);
+      color: #8c4a12;
+      border: 1px solid rgba(196, 83, 46, 0.3);
+    }
+
+    /* Row 4: Export & STAR Story */
+    .ls-footer-actions {
+      margin-top: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .ls-toast {
+      font-family: var(--mono);
+      font-size: var(--fs-micro);
+      color: var(--pine);
+    }
+    details.ls-star {
+      margin-top: 18px;
+      background: var(--plate-solid);
+      border: 1px solid var(--hair);
+      border-radius: 12px;
+      padding: 14px 18px;
+    }
+    details.ls-star summary {
+      font-family: var(--mono);
+      font-size: var(--fs-small);
+      cursor: pointer;
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .ls-star-grid {
+      margin-top: 12px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .ls-star-item h4 {
+      font-family: var(--mono);
+      font-size: var(--fs-micro);
+      color: var(--clay);
+      margin: 0 0 4px;
+      text-transform: uppercase;
+    }
+    .ls-star-item p {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--ink-2);
+    }
+  </style>
+</head>
+<body>
+  <main class="ls-wrap">
+    <div class="ls-topbar">
+      <a class="ls-back" href="index.html">&larr; Back to Portfolio</a>
+      <span class="ls-privacy">100% In-Browser &middot; Zero Server &middot; CSV Never Leaves Device</span>
+    </div>
+
+    <header class="ls-hero">
+      <div>
+        <h1>SignalLens</h1>
+        <p>1 Engine, 3 Modes, &#8377;0 Cost &mdash; Deterministic anomaly, spend &amp; variance audit across Operations &amp; Cost, Vendor Invoices, and Retail/Personal Spend.</p>
+      </div>
+    </header>
+
+    <!-- Mode Switcher Tabs -->
+    <nav class="ls-tabs" aria-label="Audit Modes">
+      <button class="ls-tab is-active" data-mode="cloudops">1. Operations &amp; Cost Audit</button>
+      <button class="ls-tab" data-mode="finance">2. Vendor &amp; Invoice Audit</button>
+      <button class="ls-tab" data-mode="consumer">3. Retail &amp; Personal Spend</button>
+    </nav>
+
+    <!-- Custom CSV Upload & Auto-Column Mapper -->
+    <section class="ls-upload-bar" aria-label="CSV Upload and Mapper">
+      <div class="ls-upload-left">
+        <label class="ls-file-label" for="csvFileInput">Upload .CSV File(s)</label>
+        <input class="ls-file-input" id="csvFileInput" type="file" accept=".csv,text/csv" multiple />
+        <span id="factPickerWrap" style="display:none;align-items:center;gap:6px;">
+          <label for="factTableSelect" class="ls-mono" style="font-size:11px;color:var(--ink-2);">Fact Table:</label>
+          <select id="factTableSelect" style="padding:5px 8px;border-radius:6px;border:1px solid var(--hair-strong);background:var(--paper);font-family:var(--mono);font-size:12px;"></select>
+        </span>
+        <span class="ls-source-tag" id="dataSourceTag">Source: Built-in Sample Dataset</span>
+      </div>
+      <div>
+        <button class="ls-btn" id="resetSampleBtn" type="button" style="display:none;">Reset to Sample</button>
+      </div>
+
+      <div class="ls-mapper" id="columnMapper">
+        <div class="ls-field">
+          <label for="mapDate">Date / Timestamp</label>
+          <select id="mapDate"></select>
+        </div>
+        <div class="ls-field">
+          <label for="mapEntity">Entity / Service / Vendor / Item</label>
+          <select id="mapEntity"></select>
+        </div>
+        <div class="ls-field">
+          <label for="mapAmount">Amount / Cost ($ or &#8377;)</label>
+          <select id="mapAmount"></select>
+        </div>
+        <div class="ls-field">
+          <label for="mapStatus">Status / Usage (Optional)</label>
+          <select id="mapStatus"></select>
+        </div>
+        <div class="ls-field">
+          <label for="mapCurrency">Currency</label>
+          <select id="mapCurrency">
+            <option value="AUTO">Auto-Detect</option>
+            <option value="&#8377;">&#8377; (INR)</option>
+            <option value="$">$ (USD)</option>
+            <option value="RM">RM (MYR)</option>
+            <option value="&euro;">&euro; (EUR)</option>
+            <option value="&pound;">&pound; (GBP)</option>
+          </select>
+        </div>
+        <div>
+          <button class="ls-btn ls-btn-primary" id="runCustomAuditBtn" type="button">Audit Report</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dynamic Multi-Column Slicers (Auto-detected from CSV / Sample) -->
+    <section class="ls-upload-bar" id="dynamicFilterBar" style="display:none;padding:12px 18px;" aria-label="Smart Column Filters">
+      <div style="width:100%;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <span class="ls-mono" style="font-size:11px;color:var(--ink-2);text-transform:uppercase;letter-spacing:0.05em;">Smart Slicers (Auto-Detected Dimensions)</span>
+        <button class="ls-btn" id="clearSlicersBtn" type="button" style="padding:4px 10px;font-size:11px;">Clear Filters</button>
+      </div>
+      <div class="ls-mapper is-open" id="dynamicFilters" style="margin-top:0;padding-top:0;border-top:none;"></div>
+    </section>
+
+    <!-- Row 1: 6 Executive KPI Cards + Optional More KPIs -->
+    <section class="ls-kpis" id="kpiGrid" aria-label="Executive KPIs"></section>
+    <div id="moreKpiBar" style="display:none;margin-bottom:18px;">
+      <button class="ls-btn" id="toggleMoreKpisBtn" type="button" style="font-size:12px;padding:5px 12px;">+ More KPIs</button>
+      <section class="ls-kpis" id="extraKpiGrid" style="display:none;margin-top:12px;" aria-label="Additional KPIs"></section>
+    </div>
+
+    <!-- Row 2A: Trend + Top Leak Drivers -->
+    <section class="ls-charts" aria-label="Visualizations">
+      <div class="ls-card">
+        <div class="ls-card-title">
+          <span id="trendChartTitle">Trend &amp; Anomaly Markers</span>
+          <span class="ls-mono" style="color:var(--clay);font-size:11px;">&#9679; Red Dot = Flagged Date</span>
+        </div>
+        <div class="ls-chart-box">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+      <div class="ls-card">
+        <div class="ls-card-title">
+          <span id="breakdownChartTitle">Top Leak Drivers</span>
+        </div>
+        <div class="ls-chart-box">
+          <canvas id="breakdownChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Row 2B: Donut Share + Outlier Scatter -->
+    <section class="ls-charts" aria-label="Distribution and Outlier Charts">
+      <div class="ls-card">
+        <div class="ls-card-title">
+          <span id="donutChartTitle">Share Breakdown (Donut)</span>
+        </div>
+        <div class="ls-chart-box">
+          <canvas id="donutChart"></canvas>
+        </div>
+      </div>
+      <div class="ls-card">
+        <div class="ls-card-title">
+          <span id="scatterChartTitle">Outlier &amp; Anomaly Scatter</span>
+          <span class="ls-mono" style="color:var(--clay);font-size:11px;">&#9679; Red = Flagged</span>
+        </div>
+        <div class="ls-chart-box">
+          <canvas id="scatterChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Row 2C: Geo / Region + Funnel Breakdown (2 Charts = 6 Total) -->
+    <section class="ls-charts" id="funnelGeoRow" aria-label="Geo and Funnel Breakdown">
+      <div class="ls-card" id="geoCard">
+        <div class="ls-card-title">
+          <span id="geoChartTitle">Geo / Segment Breakdown</span>
+        </div>
+        <div class="ls-chart-box" id="geoChartBox">
+          <canvas id="geoChart"></canvas>
+        </div>
+        <div id="geoMapContainer" style="display:none;height:260px;width:100%;border-radius:8px;border:1px solid var(--hair);z-index:1;"></div>
+      </div>
+      <div class="ls-card" id="funnelGeoCard">
+        <div class="ls-card-title">
+          <span id="funnelGeoTitle">Stage / Severity Funnel</span>
+        </div>
+        <div class="ls-chart-box">
+          <canvas id="funnelGeoChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Optional Row 2D: More Charts (+2 = 8 Total) -->
+    <div id="moreChartsBar" style="margin-bottom:22px;">
+      <button class="ls-btn" id="toggleMoreChartsBtn" type="button" style="font-size:12px;padding:6px 14px;">+ More Charts (2)</button>
+      <section class="ls-charts" id="extraChartsGrid" style="display:none;margin-top:14px;" aria-label="Additional Charts">
+        <div class="ls-card">
+          <div class="ls-card-title">
+            <span id="dayChartTitle">Day-of-Week Activity</span>
+          </div>
+          <div class="ls-chart-box">
+            <canvas id="dayChart"></canvas>
+          </div>
+        </div>
+        <div class="ls-card">
+          <div class="ls-card-title">
+            <span id="paretoChartTitle">Top Entities Volume</span>
+          </div>
+          <div class="ls-chart-box">
+            <canvas id="paretoChart"></canvas>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Row 3: Flagged Insights & Raw Data Explorer Table -->
+    <section class="ls-card" aria-label="Audit and Raw Data Table">
+      <div class="ls-table-controls">
+        <div class="ls-filters">
+          <button class="ls-filter-btn is-active" data-tmode="findings" type="button">Audit Findings</button>
+          <button class="ls-filter-btn" data-tmode="raw" type="button">Raw Data (CSV)</button>
+          <span style="width:1px;height:20px;background:var(--hair-strong);margin:0 4px;"></span>
+          <button class="ls-filter-btn is-active" data-sev="ALL" type="button">All</button>
+          <button class="ls-filter-btn" data-sev="HIGH" type="button">HIGH</button>
+          <button class="ls-filter-btn" data-sev="MEDIUM" type="button">MEDIUM</button>
+          <span style="width:1px;height:20px;background:var(--hair-strong);margin:0 4px;"></span>
+          <button class="ls-filter-btn is-active" data-view="all" type="button">CSV Order (20+)</button>
+          <button class="ls-filter-btn" data-view="top10" type="button">Top 10</button>
+          <button class="ls-filter-btn" data-view="bottom10" type="button">Bottom 10</button>
+          <button class="ls-filter-btn" data-view="random20" type="button">Random 20</button>
+        </div>
+        <input class="ls-search" id="tableSearch" type="search" placeholder="Search any column or finding..." />
+      </div>
+      <div class="ls-table-wrap">
+        <table class="ls-table">
+          <thead id="tableHead">
+            <tr>
+              <th>Date</th>
+              <th>Entity / Service</th>
+              <th>Metric / Amount</th>
+              <th>Severity</th>
+              <th>Insight / Variance Finding</th>
+              <th>Impact &amp; Recommended Action</th>
+            </tr>
+          </thead>
+          <tbody id="flaggedTableBody"></tbody>
+        </table>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;flex-wrap:wrap;gap:10px;">
+        <span class="ls-mono" id="tableCountTag" style="font-size:12px;color:var(--ink-2);"></span>
+        <button class="ls-btn" id="showMoreBtn" type="button" style="display:none;">Show More (+20)</button>
+      </div>
+    </section>
+
+    <!-- Row 4: Export & STAR Story -->
+    <section class="ls-footer-actions">
+      <button class="ls-btn ls-btn-primary" id="exportCsvBtn" type="button">Export Audit CSV</button>
+      <button class="ls-btn" id="copySummaryBtn" type="button">Copy Executive Summary</button>
+      <span class="ls-toast" id="actionToast" aria-live="polite"></span>
+    </section>
+
+    <details class="ls-star">
+      <summary>Executive Diagnostic Brief (Click to Expand)</summary>
+      <div class="ls-star-grid" id="starStoryGrid"></div>
+    </details>
+  </main>
+
+  <script src="js/leakscope-samples.js?v=4"></script>
+  <script src="js/leakscope-engine.js?v=4"></script>
+  <script src="js/leakscope-ui.js?v=4"></script>
+</body>
+</html>
