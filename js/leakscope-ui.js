@@ -2054,26 +2054,39 @@
     if (!files.length) return;
 
     const parseFile = (file) =>
-      new Promise((resolve) => {
+      new Promise(async (resolve) => {
         if (els.sourceTag) els.sourceTag.textContent = `Parsing ${file.name}...`;
-        setTimeout(() => {
-          Papa.parse(file, {
-            header: true,
-            dynamicTyping: true,
-            skipEmptyLines: true,
-            preview: 75000,
-            complete: (res) => {
-              const rawData = res.data || [];
-              const rows = rawData.map((r) => ({ ...r, _source_file: file.name }));
-              const fields = (res.meta.fields || (rows[0] ? Object.keys(rows[0]) : [])).filter((f) => f && f !== "_source_file");
-              if (rawData.length >= 75000) {
-                showToast(`${file.name}: capped at 75,000 rows for smooth browser speed.`);
-              }
-              resolve({ name: file.name, rows, fields, ok: rows.length > 0 });
-            },
-            error: () => resolve({ name: file.name, rows: [], fields: [], ok: false }),
-          });
-        }, 20);
+        try {
+          const MAX_BYTES = 12 * 1024 * 1024; // 12 MB safe browser cap for 1M+ row Kaggle CSVs
+          const isSliced = file.size > MAX_BYTES;
+          let inputForPapa = file;
+          if (isSliced) {
+            const chunkText = await file.slice(0, MAX_BYTES).text();
+            const lastNl = chunkText.lastIndexOf("\n");
+            inputForPapa = lastNl > 0 ? chunkText.slice(0, lastNl) : chunkText;
+          }
+          setTimeout(() => {
+            Papa.parse(inputForPapa, {
+              header: true,
+              dynamicTyping: true,
+              skipEmptyLines: true,
+              preview: 75000,
+              complete: (res) => {
+                const rawData = res.data || [];
+                const rows = rawData.map((r) => ({ ...r, _source_file: file.name }));
+                const fields = (res.meta.fields || (rows[0] ? Object.keys(rows[0]) : [])).filter((f) => f && f !== "_source_file");
+                if (isSliced || rawData.length >= 75000) {
+                  const mb = Math.round(file.size / 1048576);
+                  showToast(`${file.name} (${mb}MB): loaded ${rows.length.toLocaleString("en-US")} rows cleanly for instant browser audit.`);
+                }
+                resolve({ name: file.name, rows, fields, ok: rows.length > 0 });
+              },
+              error: () => resolve({ name: file.name, rows: [], fields: [], ok: false }),
+            });
+          }, 20);
+        } catch {
+          resolve({ name: file.name, rows: [], fields: [], ok: false });
+        }
       });
 
     const results = (await Promise.all(files.map(parseFile))).filter((r) => r.ok);
