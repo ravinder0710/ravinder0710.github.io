@@ -664,9 +664,9 @@
       els.geoTitle.textContent = `${prettyLabel(geoCol)} Interactive Map (${prettyLabel(amtCol)})`;
 
       const map = L.map(els.geoMapContainer, { scrollWheelZoom: false });
-      L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-        attribution: "&copy; OpenStreetMap",
-        maxZoom: 14,
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "&copy; OpenStreetMap contributors",
+        maxZoom: 18,
       }).addTo(map);
 
       const maxVal = Math.max(...mappedPoints.map((p) => p.val), 1);
