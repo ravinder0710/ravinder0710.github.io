@@ -1293,8 +1293,15 @@
         )
       );
       if (hasIndia) return "₹";
+      const hasUS = sample.some((r) =>
+        /^(usa|united states|us|ca|ny|tx|fl|wa|il|nj|pa|ga|va|ma|nc|oh|az|co|mi)$/i.test(
+          String(r[geoCol] || "").trim()
+        )
+      );
+      if (hasUS) return "$";
     }
 
+    if (state.rawCustomRows) return "$";
     return mode === "consumer" ? "₹" : "$";
   }
 
@@ -1567,6 +1574,10 @@
       runAndRender(true);
       showToast("All slicers cleared.");
     });
+  }
+
+  if (els.mapCurrency) {
+    els.mapCurrency.addEventListener("change", () => runAndRender(true));
   }
 
   els.runCustomBtn.addEventListener("click", () => {
