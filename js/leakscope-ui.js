@@ -757,7 +757,9 @@
     va: [37.5407, -77.436], virginia: [37.5407, -77.436], wa: [47.6062, -122.3321], washington: [47.6062, -122.3321],
     wv: [38.3498, -81.6326], "west virginia": [38.3498, -81.6326], wi: [43.0731, -89.4012], wisconsin: [43.0731, -89.4012],
     wy: [41.14, -104.8202], wyoming: [41.14, -104.8202],
-    // Global Cities & Malaysia / AWS Regions
+    // Ireland / Europe / Global Healthcare & Major Cities
+    ireland: [53.3498, -6.2603], dublin: [53.3498, -6.2603], cork: [51.8985, -8.4756],
+    galway: [53.2707, -9.0568], limerick: [52.6638, -8.6267], waterford: [52.2593, -7.1101],
     london: [51.5074, -0.1278], "san francisco": [37.7749, -122.4194], chicago: [41.8781, -87.6298],
     dubai: [25.2048, 55.2708], tokyo: [35.6762, 139.6503], sydney: [-33.8688, 151.2093],
     toronto: [43.6532, -79.3832], berlin: [52.52, 13.405], paris: [48.8566, 2.3522],
@@ -1179,12 +1181,16 @@
       },
     });
 
-    // 5. Geo / Interactive Map or Segment Breakdown Chart (skip ID columns!)
+    // 5. Geo / Interactive Map or Segment Breakdown Chart (never hides #geoCard!)
     const rawSample = filteredRaw[0] || {};
     const rawKeys = Object.keys(rawSample).filter((k) => k !== "_source_file" && !isIdColumnName(k));
+    const fallbackDim = rawKeys.find(
+      (k) => !isDateLike(rawSample[k]) && toNumeric(rawSample[k]) === null
+    );
     const geoCol =
-      rawKeys.find((k) => /(region|country|city|state|location|branch)/i.test(k)) ||
-      rawKeys.find((k) => /(channel|device|app|category|tier|department)/i.test(k));
+      rawKeys.find((k) => /(region|country|city|state|location|branch|county|area|zone|territory|site|hospital)/i.test(k)) ||
+      rawKeys.find((k) => /(channel|device|app|category|tier|department|speciality|specialty|type|group)/i.test(k)) ||
+      fallbackDim;
 
     renderGeoSection(geoCol, filteredRaw, amtCol, sym);
 
