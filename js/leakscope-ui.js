@@ -31,6 +31,9 @@
     geoChart: null,
     leafletMap: null,
     funnelGeoChart: null,
+    churnChart: null,
+    conversionFunnelChart: null,
+    varianceChart: null,
     dayChart: null,
     paretoChart: null,
     showMoreKpis: false,
@@ -70,6 +73,19 @@
     paretoCanvas: document.getElementById("paretoChart"),
     geoCard: document.getElementById("geoCard"),
     funnelGeoCard: document.getElementById("funnelGeoCard"),
+    smartAnalyticsRow: document.getElementById("smartAnalyticsRow"),
+    churnCard: document.getElementById("churnCard"),
+    churnCanvas: document.getElementById("churnChart"),
+    churnTitle: document.getElementById("churnChartTitle"),
+    churnSub: document.getElementById("churnChartSub"),
+    conversionFunnelCard: document.getElementById("conversionFunnelCard"),
+    conversionFunnelCanvas: document.getElementById("conversionFunnelChart"),
+    conversionFunnelTitle: document.getElementById("conversionFunnelTitle"),
+    conversionFunnelSub: document.getElementById("conversionFunnelSub"),
+    varianceCard: document.getElementById("varianceCard"),
+    varianceCanvas: document.getElementById("varianceChart"),
+    varianceTitle: document.getElementById("varianceChartTitle"),
+    varianceSub: document.getElementById("varianceChartSub"),
     toggleMoreChartsBtn: document.getElementById("toggleMoreChartsBtn"),
     extraChartsGrid: document.getElementById("extraChartsGrid"),
     trendTitle: document.getElementById("trendChartTitle"),
@@ -804,6 +820,9 @@
     if (state.scatterChart) state.scatterChart.destroy();
     if (state.geoChart) state.geoChart.destroy();
     if (state.funnelGeoChart) state.funnelGeoChart.destroy();
+    if (state.churnChart) state.churnChart.destroy();
+    if (state.conversionFunnelChart) state.conversionFunnelChart.destroy();
+    if (state.varianceChart) state.varianceChart.destroy();
     if (state.dayChart) state.dayChart.destroy();
     if (state.paretoChart) state.paretoChart.destroy();
 
@@ -1221,26 +1240,227 @@
       const k = String(r[entColKey] || "Unknown").trim();
       pMap.set(k, (pMap.get(k) || 0) + (toNumeric(r[amtCol]) || 1));
     });
+    const totalAllEnt = Array.from(pMap.values()).reduce((a, b) => a + b, 0) || 1;
     const pSorted = Array.from(pMap.entries())
       .sort((a, b) => (paretoSort === "asc" ? a[1] - b[1] : b[1] - a[1]))
       .slice(0, paretoTop);
-    els.paretoTitle.textContent = `Top ${prettyLabel(entColKey)} by ${prettyLabel(amtCol)} (${sym})`;
+    let cumSum = 0;
+    const pCumPct = pSorted.map(([, v]) => {
+      cumSum += v;
+      return Math.round((cumSum / totalAllEnt) * 1000) / 10;
+    });
+    els.paretoTitle.textContent = `Pareto 80/20: ${prettyLabel(entColKey)} by ${prettyLabel(amtCol)} (${sym})`;
     state.paretoChart = new Chart(els.paretoCanvas, {
       type: "bar",
       data: {
         labels: pSorted.map(([k]) => k),
-        datasets: [{ data: pSorted.map(([, v]) => Math.round(v)), backgroundColor: "#b88b4a", borderRadius: 5 }],
+        datasets: [
+          {
+            type: "bar",
+            label: prettyLabel(amtCol),
+            data: pSorted.map(([, v]) => Math.round(v)),
+            backgroundColor: "#b88b4a",
+            borderRadius: 5,
+            yAxisID: "y",
+          },
+          {
+            type: "line",
+            label: "Cumulative %",
+            data: pCumPct,
+            borderColor: "#a03f20",
+            backgroundColor: "#a03f20",
+            borderWidth: 2,
+            pointRadius: 3.5,
+            tension: 0.25,
+            yAxisID: "y1",
+          },
+        ],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
+        plugins: { legend: { display: true, position: "top", labels: { boxWidth: 10, font: { size: 11 } } } },
         scales: {
           x: { ticks: { color: "#5c564a" }, grid: { display: false } },
           y: { ticks: { color: "#5c564a" }, grid: { color: "rgba(38,35,28,0.08)" } },
+          y1: {
+            position: "right",
+            min: 0,
+            max: 100,
+            ticks: { color: "#a03f20", callback: (v) => `${v}%` },
+            grid: { display: false },
+          },
         },
       },
     });
+
+    renderSmartDomainCards(rawKeys, filteredRaw, entColKey, amtCol, sym);
+  }
+
+  function renderSmartDomainCards(rawKeys, filteredRaw, entColKey, amtCol, sym) {
+    if (!els.smartAnalyticsRow) return;
+    let visibleCount = 0;
+
+    // A. Smart Churn & Retention Risk Card (Auto-Show if churn/attrition column exists)
+    const churnCol = rawKeys.find((k) => /^(churn|churned|exited|attrited|attrition|cancelled|canceled|is_churn|retained)$/i.test(k)) ||
+      rawKeys.find((k) => /(churn|attrit|exited)/i.test(k));
+    if (churnCol && filteredRaw.length && els.churnCard) {
+      const groupCol =
+        rawKeys.find((k) => /(contract|tenure|plan|tier|segment|subscription|department)/i.test(k)) || entColKey;
+      const isRetainedCol = /retained/i.test(churnCol);
+      const isChurnedVal = (val) => {
+        if (typeof val === "number") return isRetainedCol ? val === 0 : val === 1;
+        const s = String(val ?? "").trim().toLowerCase();
+        const pos = /^(1|yes|true|y|churned|exited|cancelled|canceled|left|attrited)$/i.test(s);
+        return isRetainedCol ? !pos : pos;
+      };
+      const cMap = new Map();
+      let totalChurned = 0;
+      let riskValue = 0;
+      filteredRaw.forEach((r) => {
+        const gKey = String(r[groupCol] || "Other").trim();
+        const cur = cMap.get(gKey) || { total: 0, churned: 0 };
+        cur.total += 1;
+        if (isChurnedVal(r[churnCol])) {
+          cur.churned += 1;
+          totalChurned += 1;
+          riskValue += toNumeric(r[amtCol]) || 0;
+        }
+        cMap.set(gKey, cur);
+      });
+      const cSorted = Array.from(cMap.entries())
+        .map(([k, v]) => [k, v.total ? Math.round((v.churned / v.total) * 1000) / 10 : 0, v.churned])
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 8);
+      const overallRate = Math.round((totalChurned / filteredRaw.length) * 1000) / 10;
+      els.churnCard.style.display = "block";
+      visibleCount += 1;
+      els.churnTitle.textContent = `Churn Risk by ${prettyLabel(groupCol)} (${overallRate}% Overall)`;
+      els.churnSub.textContent = `${totalChurned.toLocaleString("en-US")} churned · ${sym}${Math.round(riskValue).toLocaleString("en-US")} value at risk`;
+      state.churnChart = new Chart(els.churnCanvas, {
+        type: "bar",
+        data: {
+          labels: cSorted.map(([k]) => k),
+          datasets: [{
+            label: "Churn Rate %",
+            data: cSorted.map(([, pct]) => pct),
+            backgroundColor: cSorted.map(([, pct]) => (pct >= 25 ? "#a03f20" : "#c97a3e")),
+            borderRadius: 5,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: "#5c564a" }, grid: { display: false } },
+            y: { beginAtZero: true, ticks: { color: "#5c564a", callback: (v) => `${v}%` }, grid: { color: "rgba(38,35,28,0.08)" } },
+          },
+        },
+      });
+    } else if (els.churnCard) {
+      els.churnCard.style.display = "none";
+    }
+
+    // B. Smart Step-by-Step Conversion Funnel Card (Auto-Show if stage/funnel column exists)
+    const stageCol = rawKeys.find((k) => /(stage|funnel|lead_status|pipeline|step|conversion_stage)/i.test(k));
+    if (stageCol && filteredRaw.length && els.conversionFunnelCard) {
+      const sMap = new Map();
+      filteredRaw.forEach((r) => {
+        const st = String(r[stageCol] || "Unknown").trim();
+        sMap.set(st, (sMap.get(st) || 0) + 1);
+      });
+      const sSorted = Array.from(sMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 7);
+      const topCnt = sSorted[0]?.[1] || 1;
+      const lastCnt = sSorted[sSorted.length - 1]?.[1] || 0;
+      const overallConv = Math.round((lastCnt / topCnt) * 1000) / 10;
+      const labelsWithDrop = sSorted.map(([k, v], i) => {
+        if (i === 0) return `${k} (100%)`;
+        const prev = sSorted[i - 1][1] || 1;
+        const drop = Math.round(((prev - v) / prev) * 100);
+        return `${k} (-${drop}% drop)`;
+      });
+      els.conversionFunnelCard.style.display = "block";
+      visibleCount += 1;
+      els.conversionFunnelTitle.textContent = `${prettyLabel(stageCol)} Conversion Funnel (${overallConv}% End-to-End)`;
+      els.conversionFunnelSub.textContent = `${sSorted.length} stages · ${topCnt.toLocaleString("en-US")} top → ${lastCnt.toLocaleString("en-US")} final`;
+      state.conversionFunnelChart = new Chart(els.conversionFunnelCanvas, {
+        type: "bar",
+        data: {
+          labels: labelsWithDrop,
+          datasets: [{
+            label: "Records",
+            data: sSorted.map(([, v]) => v),
+            backgroundColor: sSorted.map((_, i) => (i === sSorted.length - 1 ? "#2f5d50" : "#5c6f68")),
+            borderRadius: 5,
+          }],
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: "#5c564a" }, grid: { color: "rgba(38,35,28,0.08)" } },
+            y: { ticks: { color: "#5c564a" }, grid: { display: false } },
+          },
+        },
+      });
+    } else if (els.conversionFunnelCard) {
+      els.conversionFunnelCard.style.display = "none";
+    }
+
+    // C. Smart Target vs Actual Variance Bridge Card (Auto-Show if budget/target column exists)
+    const targetCol = rawKeys.find(
+      (k) => k !== amtCol && /(budget|target|planned|forecast|quota|expected)/i.test(k) &&
+        filteredRaw.some((r) => toNumeric(r[k]) !== null)
+    );
+    if (targetCol && amtCol && filteredRaw.length && els.varianceCard) {
+      const vMap = new Map();
+      let totalAct = 0;
+      let totalTgt = 0;
+      filteredRaw.forEach((r) => {
+        const k = String(r[entColKey] || "Other").trim();
+        const act = toNumeric(r[amtCol]) || 0;
+        const tgt = toNumeric(r[targetCol]) || 0;
+        totalAct += act;
+        totalTgt += tgt;
+        vMap.set(k, (vMap.get(k) || 0) + (act - tgt));
+      });
+      const vSorted = Array.from(vMap.entries())
+        .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+        .slice(0, 8);
+      const netVar = Math.round(totalAct - totalTgt);
+      els.varianceCard.style.display = "block";
+      visibleCount += 1;
+      els.varianceTitle.textContent = `${prettyLabel(amtCol)} vs ${prettyLabel(targetCol)} Variance (${sym})`;
+      els.varianceSub.textContent = `Net Variance: ${netVar >= 0 ? "+" : ""}${sym}${netVar.toLocaleString("en-US")}`;
+      state.varianceChart = new Chart(els.varianceCanvas, {
+        type: "bar",
+        data: {
+          labels: vSorted.map(([k]) => k),
+          datasets: [{
+            label: "Variance",
+            data: vSorted.map(([, v]) => Math.round(v)),
+            backgroundColor: vSorted.map(([, v]) => (v >= 0 ? "#2f5d50" : "#a03f20")),
+            borderRadius: 5,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: "#5c564a" }, grid: { display: false } },
+            y: { ticks: { color: "#5c564a" }, grid: { color: "rgba(38,35,28,0.08)" } },
+          },
+        },
+      });
+    } else if (els.varianceCard) {
+      els.varianceCard.style.display = "none";
+    }
+
+    els.smartAnalyticsRow.style.display = visibleCount > 0 ? "grid" : "none";
   }
 
   function extractMetricValue(row) {

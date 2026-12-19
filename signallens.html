@@ -667,6 +667,45 @@
       </div>
     </section>
 
+    <!-- Row 2C-Smart: Auto-Show / Auto-Hide Domain Charts (Churn, Conversion Funnel, Target Variance) -->
+    <section class="ls-charts" id="smartAnalyticsRow" style="display:none;" aria-label="Smart Domain Analytics">
+      <div class="ls-card" id="churnCard" style="display:none;">
+        <div class="ls-card-title">
+          <div class="ls-chart-head-left">
+            <span id="churnChartTitle">Churn &amp; Retention Risk</span>
+            <span class="ls-chart-sub" id="churnChartSub">Auto-detected from churn/attrition column</span>
+          </div>
+        </div>
+        <div class="ls-chart-box">
+          <canvas id="churnChart"></canvas>
+        </div>
+      </div>
+
+      <div class="ls-card" id="conversionFunnelCard" style="display:none;">
+        <div class="ls-card-title">
+          <div class="ls-chart-head-left">
+            <span id="conversionFunnelTitle">Step-by-Step Conversion Funnel</span>
+            <span class="ls-chart-sub" id="conversionFunnelSub">Auto-detected stage drop-off %</span>
+          </div>
+        </div>
+        <div class="ls-chart-box">
+          <canvas id="conversionFunnelChart"></canvas>
+        </div>
+      </div>
+
+      <div class="ls-card" id="varianceCard" style="display:none;">
+        <div class="ls-card-title">
+          <div class="ls-chart-head-left">
+            <span id="varianceChartTitle">Target vs Actual Variance Bridge</span>
+            <span class="ls-chart-sub" id="varianceChartSub">Green = Favorable / Over &middot; Red = Lagging</span>
+          </div>
+        </div>
+        <div class="ls-chart-box">
+          <canvas id="varianceChart"></canvas>
+        </div>
+      </div>
+    </section>
+
     <!-- Optional Row 2D: More Charts (+2 = 8 Total) -->
     <div id="moreChartsBar" style="margin-bottom:22px;">
       <button class="ls-btn" id="toggleMoreChartsBtn" type="button" style="font-size:12px;padding:6px 14px;">+ More Charts (2)</button>
@@ -690,7 +729,7 @@
         <div class="ls-card">
           <div class="ls-card-title">
             <div class="ls-chart-head-left">
-              <span id="paretoChartTitle">Top Entities Volume</span>
+              <span id="paretoChartTitle">Pareto 80/20 Analysis (Value &amp; Cumulative %)</span>
             </div>
             <div class="ls-chart-ctrls">
               <select class="ls-mini-sel" id="paretoTopSel" aria-label="Top entities">
@@ -765,6 +804,6 @@
 
   <script src="js/leakscope-samples.js?v=8"></script>
   <script src="js/leakscope-engine.js?v=8"></script>
-  <script src="js/leakscope-ui.js?v=8"></script>
+  <script src="js/leakscope-ui.js?v=9"></script>
 </body>
 </html>
