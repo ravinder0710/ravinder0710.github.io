@@ -167,7 +167,7 @@
 
   function isIdColumnName(name) {
     const low = String(name).toLowerCase().trim();
-    return /(^id$|_id$|^id_|\bid\b|session|user_id|order_id|customer_id|uuid|phone|mobile|zip|pin)/.test(low);
+    return /(^id$|_id$|^id_|\bid\b|key$|_key$|session|user_id|order_id|customer_id|uuid|phone|mobile|zip|pin)/.test(low);
   }
 
   function profileColumns(headers, rows) {
@@ -559,10 +559,10 @@
     }
 
     function formatKpiCompactHeadline(valStr) {
-      const s = String(valStr ?? "");
-      const m = s.match(/^([$₹]|RM|€|£)\s*([\d,]+(?:\.\d+)?)$/);
+      const s = String(valStr ?? "").trim();
+      const m = s.match(/^([$₹]|RM|€|£)?\s*([\d,]+(?:\.\d+)?)$/);
       if (!m) return { main: esc(s), exact: "" };
-      const symPart = m[1];
+      const symPart = m[1] || "";
       const n = Number(m[2].replace(/,/g, ""));
       if (!Number.isFinite(n) || n < 1000) return { main: esc(s), exact: "" };
       let compact = "";
