@@ -151,8 +151,8 @@
   }
 
   function isIdColumnName(name) {
-    const low = String(name).toLowerCase();
-    return /(^id$|_id$|^id_|session|user_id|order_id|customer_id|uuid|phone|mobile|zip|pin)/.test(low);
+    const low = String(name).toLowerCase().trim();
+    return /(^id$|_id$|^id_|\bid\b|session|user_id|order_id|customer_id|uuid|phone|mobile|zip|pin)/.test(low);
   }
 
   function profileColumns(headers, rows) {
