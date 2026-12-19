@@ -11,6 +11,8 @@
   const state = {
     mode: "cloudops",
     rawCustomRows: null,
+    uploadedTables: null,
+    activeFactIdx: 0,
     customHeaders: [],
     customFileName: "",
     severityFilter: "ALL",
@@ -37,6 +39,8 @@
     tabs: document.querySelectorAll(".ls-tab"),
     csvInput: document.getElementById("csvFileInput"),
     sourceTag: document.getElementById("dataSourceTag"),
+    factPickerWrap: document.getElementById("factPickerWrap"),
+    factTableSelect: document.getElementById("factTableSelect"),
     resetBtn: document.getElementById("resetSampleBtn"),
     mapper: document.getElementById("columnMapper"),
     mapDate: document.getElementById("mapDate"),
@@ -1169,6 +1173,143 @@
     btn.addEventListener("click", () => setMode(btn.dataset.mode));
   });
 
+  function pickBestFactIndex(tables) {
+    let bestIdx = 0;
+    let bestScore = -1;
+    tables.forEach((t, i) => {
+      const nameLow = t.name.toLowerCase();
+      const hasFactName = /fact|sales|orders|txn|transaction|invoice|log|events/.test(nameLow) ? 2.5 : 1;
+      const isDimName = /^dim[_-]/.test(nameLow) ? 0.2 : 1;
+      const hasAmtCol = t.fields.some((f) => /(revenue|sales|amount|cost|spend|total|price|profit)/i.test(f) && !/(weight|ratio|pct|rate)/i.test(f)) ? 2 : 1;
+      const score = t.rows.length * hasFactName * isDimName * hasAmtCol;
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    });
+    return bestIdx;
+  }
+
+  function autoJoinStarSchema(factTable, allTables) {
+    if (!allTables || allTables.length <= 1) {
+      return { rows: factTable.rows, headers: factTable.fields, joinedDims: [] };
+    }
+
+    const factFieldsLower = new Map();
+    factTable.fields.forEach((f) => factFieldsLower.set(f.toLowerCase(), f));
+
+    // Identify joinable dimension tables (smaller tables sharing an ID/Key/Code or exact key column)
+    const joinPlans = [];
+    allTables.forEach((dim) => {
+      if (dim === factTable || !dim.rows.length || dim.rows.length > 50000) return;
+      const keyCandidates = dim.fields.filter((df) => {
+        const low = df.toLowerCase();
+        if (!factFieldsLower.has(low)) return false;
+        return /(id|key|code|branch|product|customer|date|channel|region|store|item|vendor)$/i.test(low) || dim.rows.length <= 5000;
+      });
+      if (!keyCandidates.length) return;
+      // Pick best key (prefer *_id / *_key / *_code)
+      const bestDimKey =
+        keyCandidates.find((k) => /(id|key|code)$/i.test(k)) || keyCandidates[0];
+      const factKey = factFieldsLower.get(bestDimKey.toLowerCase());
+
+      const lookup = new Map();
+      dim.rows.forEach((dr) => {
+        const kv = dr[bestDimKey];
+        if (kv !== null && kv !== undefined && kv !== "") {
+          lookup.set(String(kv).trim().toLowerCase(), dr);
+        }
+      });
+      if (lookup.size > 0) {
+        joinPlans.push({
+          dimName: dim.name,
+          factKey,
+          dimKey: bestDimKey,
+          dimFields: dim.fields.filter((f) => f !== bestDimKey && f !== "_source_file" && !factFieldsLower.has(f.toLowerCase())),
+          lookup,
+        });
+      }
+    });
+
+    if (!joinPlans.length) {
+      return { rows: factTable.rows, headers: factTable.fields, joinedDims: [] };
+    }
+
+    const joinedRows = factTable.rows.map((fr) => {
+      const out = { ...fr };
+      for (const jp of joinPlans) {
+        const kv = fr[jp.factKey];
+        if (kv === null || kv === undefined || kv === "") continue;
+        const match = jp.lookup.get(String(kv).trim().toLowerCase());
+        if (match) {
+          for (const df of jp.dimFields) {
+            out[df] = match[df];
+          }
+        }
+      }
+      return out;
+    });
+
+    const headerSet = new Set(factTable.fields);
+    joinPlans.forEach((jp) => jp.dimFields.forEach((df) => headerSet.add(df)));
+
+    return {
+      rows: joinedRows,
+      headers: Array.from(headerSet),
+      joinedDims: joinPlans.map((jp) => `${jp.dimName} (${jp.factKey})`),
+    };
+  }
+
+  function activateFactTable(idx) {
+    const tables = state.uploadedTables;
+    if (!tables || !tables[idx]) return;
+    state.activeFactIdx = idx;
+    const factTable = tables[idx];
+    const joined = autoJoinStarSchema(factTable, tables);
+
+    state.rawCustomRows = joined.rows;
+    state.customHeaders = joined.headers;
+    state.customFileName = factTable.name;
+
+    const profile = profileColumns(joined.headers, joined.rows);
+    const nonWeightAmt = profile.amountCols.filter((c) => !/(weight|ratio|pct|rate|score|index)/i.test(c));
+    const amtPool = nonWeightAmt.length ? nonWeightAmt : profile.amountCols;
+
+    populateSelect(
+      els.mapDate,
+      profile.dateCols,
+      guessColumn(profile.dateCols, ["orderdate", "saledate", "date", "time", "timestamp", "created"]),
+      false
+    );
+    populateSelect(
+      els.mapEntity,
+      profile.entityCols,
+      guessColumn(profile.entityCols, ["branch", "product", "category", "service", "vendor", "item", "merchant", "channel", "app"]),
+      false
+    );
+    populateSelect(
+      els.mapAmount,
+      amtPool,
+      guessColumn(amtPool, ["total_sales", "gross_sales", "net_sales", "total_amount", "revenue", "sales", "amount", "cost", "spend", "price", "total", "profit", "value"]),
+      false
+    );
+    populateSelect(
+      els.mapStatus,
+      profile.statusCols,
+      guessColumn(profile.statusCols, ["status", "usage", "bounce", "flag", "event", "rto", "qty"]),
+      true
+    );
+
+    els.mapper.classList.add("is-open");
+    els.resetBtn.style.display = "inline-block";
+    const joinInfo = joined.joinedDims.length
+      ? ` · Auto-Joined ${joined.joinedDims.length} Dim(s)`
+      : "";
+    els.sourceTag.textContent = `Fact: ${factTable.name} (${joined.rows.length.toLocaleString("en-US")} rows)${joinInfo}`;
+    runAndRender();
+    showToast(`Loaded ${factTable.name} (${joined.rows.length.toLocaleString("en-US")} rows)${joinInfo}`);
+  }
+
   els.csvInput.addEventListener("change", async (e) => {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
@@ -1181,66 +1322,55 @@
           skipEmptyLines: true,
           complete: (res) => {
             const rows = (res.data || []).map((r) => ({ ...r, _source_file: file.name }));
-            const fields = res.meta.fields || (rows[0] ? Object.keys(rows[0]) : []);
-            resolve({ rows, fields, ok: rows.length > 0 });
+            const fields = (res.meta.fields || (rows[0] ? Object.keys(rows[0]) : [])).filter((f) => f && f !== "_source_file");
+            resolve({ name: file.name, rows, fields, ok: rows.length > 0 });
           },
-          error: () => resolve({ rows: [], fields: [], ok: false }),
+          error: () => resolve({ name: file.name, rows: [], fields: [], ok: false }),
         });
       });
 
-    const results = await Promise.all(files.map(parseFile));
-    const mergedRows = results.flatMap((r) => r.rows);
-    if (!mergedRows.length) {
+    const results = (await Promise.all(files.map(parseFile))).filter((r) => r.ok);
+    if (!results.length) {
       showToast("Uploaded CSV file(s) appear empty or invalid.");
       return;
     }
 
-    const headerSet = new Set();
-    results.forEach((r) =>
-      r.fields.forEach((f) => {
-        if (f && f !== "_source_file") headerSet.add(f);
-      })
-    );
-    const headers = Array.from(headerSet);
+    // Group files with identical schemas (e.g. monthly chunks), keep distinct tables separate for Star-Schema Auto-Join
+    const schemaGroups = new Map();
+    results.forEach((r) => {
+      const sig = [...r.fields].sort().join("|");
+      if (!schemaGroups.has(sig)) {
+        schemaGroups.set(sig, { name: r.name, rows: [...r.rows], fields: r.fields, fileCount: 1 });
+      } else {
+        const g = schemaGroups.get(sig);
+        g.rows.push(...r.rows);
+        g.fileCount += 1;
+        g.name = `${g.fileCount} merged files (${r.name}...)`;
+      }
+    });
 
-    state.rawCustomRows = mergedRows;
-    state.customHeaders = headers;
-    state.customFileName =
-      files.length === 1 ? files[0].name : `${files.length} CSV files`;
+    const tables = Array.from(schemaGroups.values());
+    state.uploadedTables = tables;
 
-    const profile = profileColumns(headers, mergedRows);
-
-    populateSelect(
-      els.mapDate,
-      profile.dateCols,
-      guessColumn(profile.dateCols, ["date", "time", "timestamp", "created"]),
-      false
-    );
-    populateSelect(
-      els.mapEntity,
-      profile.entityCols,
-      guessColumn(profile.entityCols, ["product", "category", "service", "vendor", "item", "merchant", "channel", "app"]),
-      false
-    );
-    populateSelect(
-      els.mapAmount,
-      profile.amountCols,
-      guessColumn(profile.amountCols, ["revenue", "sales", "cost", "amount", "spend", "price", "total", "profit", "value"]),
-      false
-    );
-    populateSelect(
-      els.mapStatus,
-      profile.statusCols,
-      guessColumn(profile.statusCols, ["status", "usage", "bounce", "flag", "event", "rto", "qty"]),
-      true
-    );
-
-    els.mapper.classList.add("is-open");
-    els.resetBtn.style.display = "inline-block";
-    els.sourceTag.textContent = `Source: ${state.customFileName} (${mergedRows.length} rows)`;
-    runAndRender();
-    showToast(`Loaded ${files.length} file(s) · ${mergedRows.length} rows`);
+    if (tables.length > 1) {
+      els.factPickerWrap.style.display = "inline-flex";
+      els.factTableSelect.innerHTML = tables
+        .map((t, idx) => `<option value="${idx}">${esc(t.name)} (${t.rows.length.toLocaleString("en-US")} rows)</option>`)
+        .join("");
+      const bestIdx = pickBestFactIndex(tables);
+      els.factTableSelect.value = String(bestIdx);
+      activateFactTable(bestIdx);
+    } else {
+      els.factPickerWrap.style.display = "none";
+      activateFactTable(0);
+    }
   });
+
+  if (els.factTableSelect) {
+    els.factTableSelect.addEventListener("change", (e) => {
+      activateFactTable(Number(e.target.value) || 0);
+    });
+  }
 
   if (els.clearSlicersBtn) {
     els.clearSlicersBtn.addEventListener("click", () => {
@@ -1258,9 +1388,11 @@
 
   els.resetBtn.addEventListener("click", () => {
     state.rawCustomRows = null;
+    state.uploadedTables = null;
     state.customHeaders = [];
     state.customFileName = "";
     els.csvInput.value = "";
+    els.factPickerWrap.style.display = "none";
     els.mapper.classList.remove("is-open");
     els.resetBtn.style.display = "none";
     els.sourceTag.textContent = "Source: Built-in Sample Dataset";

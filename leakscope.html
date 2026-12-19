@@ -409,6 +409,10 @@
       <div class="ls-upload-left">
         <label class="ls-file-label" for="csvFileInput">Upload .CSV File(s)</label>
         <input class="ls-file-input" id="csvFileInput" type="file" accept=".csv,text/csv" multiple />
+        <span id="factPickerWrap" style="display:none;align-items:center;gap:6px;">
+          <label for="factTableSelect" class="ls-mono" style="font-size:11px;color:var(--ink-2);">Fact Table:</label>
+          <select id="factTableSelect" style="padding:5px 8px;border-radius:6px;border:1px solid var(--hair-strong);background:var(--paper);font-family:var(--mono);font-size:12px;"></select>
+        </span>
         <span class="ls-source-tag" id="dataSourceTag">Source: Built-in Sample Dataset</span>
       </div>
       <div>
