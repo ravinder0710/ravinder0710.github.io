@@ -361,12 +361,25 @@
       },
     ];
 
+    function formatKpiWithCompact(valStr) {
+      const s = String(valStr ?? "");
+      const m = s.match(/^([$₹])\s*([\d,]+(?:\.\d+)?)$/);
+      if (!m) return esc(s);
+      const n = Number(m[2].replace(/,/g, ""));
+      if (!Number.isFinite(n) || n < 1000) return esc(s);
+      let compact = "";
+      if (n >= 1e9) compact = `${(n / 1e9).toFixed(1).replace(/\.0$/, "")}B`;
+      else if (n >= 1e6) compact = `${(n / 1e6).toFixed(1).replace(/\.0$/, "")}M`;
+      else compact = `${(n / 1e3).toFixed(1).replace(/\.0$/, "")}K`;
+      return `${esc(s)} <span style="font-size:0.58em;font-weight:500;color:var(--ink-2);font-family:var(--mono);white-space:nowrap;">(${compact})</span>`;
+    }
+
     els.kpiGrid.innerHTML = sixKpis
       .map(
         (k) => `
         <article class="ls-kpi ${k.highlight ? "is-alert" : ""}">
           <div class="ls-kpi-label">${esc(k.label)}</div>
-          <div class="ls-kpi-val">${esc(k.value)}</div>
+          <div class="ls-kpi-val">${formatKpiWithCompact(k.value)}</div>
           <div class="ls-kpi-sub">${esc(k.sub)}</div>
         </article>`
       )
