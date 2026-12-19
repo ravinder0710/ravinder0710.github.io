@@ -13,6 +13,8 @@
     rawCustomRows: null,
     uploadedTables: null,
     activeFactIdx: 0,
+    manualJoins: [],
+    lastJoinRelations: [],
     customHeaders: [],
     customFileName: "",
     severityFilter: "ALL",
@@ -118,6 +120,14 @@
     abResultGrid: document.getElementById("abResultGrid"),
     abVerdictBox: document.getElementById("abVerdictBox"),
     togglePrdBtn: document.getElementById("togglePrdBtn"),
+    toggleJoinModelBtn: document.getElementById("toggleJoinModelBtn"),
+    joinModelBar: document.getElementById("joinModelBar"),
+    joinModelSummaryTag: document.getElementById("joinModelSummaryTag"),
+    joinRelationsList: document.getElementById("joinRelationsList"),
+    joinDimTableSel: document.getElementById("joinDimTableSel"),
+    joinDimKeySel: document.getElementById("joinDimKeySel"),
+    joinFactKeySel: document.getElementById("joinFactKeySel"),
+    applyManualJoinBtn: document.getElementById("applyManualJoinBtn"),
     prdBar: document.getElementById("prdBar"),
     prdFileInput: document.getElementById("prdFileInput"),
     prdSampleBtn: document.getElementById("prdSampleBtn"),
@@ -1983,33 +1993,87 @@
 
   function autoJoinStarSchema(factTable, allTables) {
     if (!allTables || allTables.length <= 1) {
-      return { rows: factTable.rows, headers: factTable.fields, joinedDims: [] };
+      return { rows: factTable.rows, headers: factTable.fields, joinedDims: [], relations: [] };
     }
 
-    const factFieldsNorm = new Map();
-    const factFieldsExactLow = new Set();
-    factTable.fields.forEach((f) => {
-      factFieldsNorm.set(normKey(f), f);
-      factFieldsExactLow.add(f.toLowerCase());
-    });
-
-    // Multi-pass SQL Left-Join (supports Star + 2-hop Snowflake schemas + space/underscore key matching)
+    // Multi-pass SQL Left-Join (One-to-Many 1:N: Dimension (1) -> Fact (Infinity))
     let workingRows = factTable.rows.map((fr) => ({ ...fr }));
     const headerSet = new Set(factTable.fields);
     const joinedDims = [];
+    const relations = [];
     const usedDims = new Set([factTable]);
 
+    const applyJoin = (dim, bestDimKey, factKey, isManual) => {
+      const lookup = new Map();
+      let nonEmptyCount = 0;
+      dim.rows.forEach((dr) => {
+        const kv = dr[bestDimKey];
+        if (kv !== null && kv !== undefined && kv !== "") {
+          nonEmptyCount++;
+          const norm = String(kv).trim().toLowerCase();
+          if (!lookup.has(norm)) lookup.set(norm, dr);
+        }
+      });
+      if (!lookup.size) return false;
+
+      const curLow = new Set(Array.from(headerSet).map((h) => h.toLowerCase()));
+      const dimFields = dim.fields.filter(
+        (f) => normKey(f) !== normKey(bestDimKey) && f !== "_source_file" && !curLow.has(f.toLowerCase())
+      );
+      if (!dimFields.length) return false;
+
+      let matchedRows = 0;
+      workingRows.forEach((wr) => {
+        const kv = wr[factKey];
+        if (kv === null || kv === undefined || kv === "") return;
+        const match = lookup.get(String(kv).trim().toLowerCase());
+        if (match) {
+          matchedRows++;
+          for (const df of dimFields) {
+            wr[df] = match[df];
+          }
+        }
+      });
+
+      dimFields.forEach((df) => headerSet.add(df));
+      const isUniqueDim = lookup.size === nonEmptyCount;
+      const matchPct = workingRows.length ? Math.round((matchedRows / workingRows.length) * 1000) / 10 : 0;
+      joinedDims.push(`${dim.name} (${factKey})`);
+      relations.push({
+        dimName: dim.name,
+        factName: factTable.name,
+        dimKey: bestDimKey,
+        factKey,
+        cardinality: isUniqueDim ? "1:N" : "1:N (Deduped)",
+        matchedRows,
+        totalFactRows: workingRows.length,
+        matchPct,
+        addedCols: dimFields.length,
+        isManual: Boolean(isManual),
+      });
+      usedDims.add(dim);
+      return true;
+    };
+
+    // 1. Apply user-configured manual 1:N joins first
+    (state.manualJoins || []).forEach((mj) => {
+      if (mj.factName !== factTable.name) return;
+      const dim = allTables.find((t) => t.name === mj.dimName);
+      if (!dim || usedDims.has(dim)) return;
+      if (headerSet.has(mj.factKey) && dim.fields.includes(mj.dimKey)) {
+        applyJoin(dim, mj.dimKey, mj.factKey, true);
+      }
+    });
+
+    // 2. Auto-detect remaining Star + 2-hop Snowflake 1:N joins
     for (let pass = 0; pass < 2; pass++) {
       let joinedInPass = 0;
       allTables.forEach((dim) => {
         if (usedDims.has(dim) || !dim.rows.length || dim.rows.length > 50000) return;
 
-        // Re-index current working headers after each pass for 2-hop snowflake joins
         const curNorm = new Map();
-        const curLow = new Set();
         headerSet.forEach((f) => {
           curNorm.set(normKey(f), f);
-          curLow.add(f.toLowerCase());
         });
 
         const keyCandidates = dim.fields.filter((df) => {
@@ -2023,35 +2087,9 @@
           keyCandidates.find((k) => /(id|key|code)$/i.test(k.trim())) || keyCandidates[0];
         const factKey = curNorm.get(normKey(bestDimKey));
 
-        const lookup = new Map();
-        dim.rows.forEach((dr) => {
-          const kv = dr[bestDimKey];
-          if (kv !== null && kv !== undefined && kv !== "") {
-            lookup.set(String(kv).trim().toLowerCase(), dr);
-          }
-        });
-        if (!lookup.size) return;
-
-        const dimFields = dim.fields.filter(
-          (f) => normKey(f) !== normKey(bestDimKey) && f !== "_source_file" && !curLow.has(f.toLowerCase())
-        );
-        if (!dimFields.length) return;
-
-        workingRows.forEach((wr) => {
-          const kv = wr[factKey];
-          if (kv === null || kv === undefined || kv === "") return;
-          const match = lookup.get(String(kv).trim().toLowerCase());
-          if (match) {
-            for (const df of dimFields) {
-              wr[df] = match[df];
-            }
-          }
-        });
-
-        dimFields.forEach((df) => headerSet.add(df));
-        joinedDims.push(`${dim.name} (${factKey})`);
-        usedDims.add(dim);
-        joinedInPass++;
+        if (applyJoin(dim, bestDimKey, factKey, false)) {
+          joinedInPass++;
+        }
       });
       if (!joinedInPass) break;
     }
@@ -2060,7 +2098,88 @@
       rows: workingRows,
       headers: Array.from(headerSet),
       joinedDims,
+      relations,
     };
+  }
+
+  function renderJoinModelUI(tables, factTable, relations) {
+    if (!els.toggleJoinModelBtn || !els.joinModelBar) return;
+    if (!tables || tables.length <= 1) {
+      els.toggleJoinModelBtn.style.display = "none";
+      els.joinModelBar.style.display = "none";
+      return;
+    }
+
+    els.toggleJoinModelBtn.style.display = "inline-block";
+    els.toggleJoinModelBtn.textContent = `Star Schema (1:N · ${relations.length})`;
+    if (els.joinModelSummaryTag) {
+      els.joinModelSummaryTag.textContent = relations.length
+        ? `${relations.length} One-to-Many join(s) active on ${factTable.name}`
+        : `No auto-matched keys found — link Dimension (1) → Fact (∞) below`;
+    }
+
+    if (els.joinRelationsList) {
+      els.joinRelationsList.innerHTML = relations.length
+        ? relations
+            .map(
+              (r, idx) => `
+          <div style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--hair-strong);border-radius:8px;background:var(--paper);font-family:var(--mono);font-size:11.5px;">
+            <strong>${esc(r.dimName)}</strong>
+            <span class="ls-badge ls-badge-LOW">1</span>
+            <span>&rarr;[${esc(r.dimKey)} = ${esc(r.factKey)}]&rarr;</span>
+            <span class="ls-badge ls-badge-MEDIUM">&infin;</span>
+            <strong>${esc(r.factName)}</strong>
+            <span style="color:var(--ink-2);">(${r.cardinality} &middot; ${r.matchPct}% matched &middot; +${r.addedCols} cols)</span>
+            ${r.isManual ? `<button type="button" class="ls-btn" data-remove-join="${idx}" style="padding:1px 6px;font-size:10px;margin-left:2px;">&times;</button>` : ""}
+          </div>`
+            )
+            .join("")
+        : `<span class="ls-mono" style="font-size:12px;color:var(--ink-2);">No automatic 1:N relationships detected yet. Use the selector below to link a Dimension table (1) to ${esc(factTable.name)} (&infin;).</span>`;
+
+      els.joinRelationsList.querySelectorAll("[data-remove-join]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const relIdx = Number(btn.getAttribute("data-remove-join"));
+          const rel = relations[relIdx];
+          if (!rel) return;
+          state.manualJoins = (state.manualJoins || []).filter(
+            (mj) => !(mj.factName === rel.factName && mj.dimName === rel.dimName)
+          );
+          activateFactTable(state.activeFactIdx);
+        });
+      });
+    }
+
+    const dimCandidates = tables.filter((t) => t !== factTable);
+    if (els.joinDimTableSel && dimCandidates.length) {
+      const prevDim = els.joinDimTableSel.value;
+      els.joinDimTableSel.innerHTML = dimCandidates
+        .map((d) => `<option value="${esc(d.name)}">${esc(d.name)} (${d.rows.length.toLocaleString("en-US")} rows)</option>`)
+        .join("");
+      if (dimCandidates.some((d) => d.name === prevDim)) {
+        els.joinDimTableSel.value = prevDim;
+      }
+      const syncDimKeys = () => {
+        const chosenDim = dimCandidates.find((d) => d.name === els.joinDimTableSel.value) || dimCandidates[0];
+        if (els.joinDimKeySel && chosenDim) {
+          const bestKey =
+            chosenDim.fields.find((f) => /(id|key|code)$/i.test(f.trim())) || chosenDim.fields[0] || "";
+          els.joinDimKeySel.innerHTML = chosenDim.fields
+            .map((f) => `<option value="${esc(f)}">${esc(f)}</option>`)
+            .join("");
+          if (bestKey) els.joinDimKeySel.value = bestKey;
+        }
+      };
+      syncDimKeys();
+    }
+
+    if (els.joinFactKeySel) {
+      const bestFactKey =
+        factTable.fields.find((f) => /(id|key|code)$/i.test(f.trim())) || factTable.fields[0] || "";
+      els.joinFactKeySel.innerHTML = factTable.fields
+        .map((f) => `<option value="${esc(f)}">${esc(f)}</option>`)
+        .join("");
+      if (bestFactKey) els.joinFactKeySel.value = bestFactKey;
+    }
   }
 
   function activateFactTable(idx) {
@@ -2069,6 +2188,8 @@
     state.activeFactIdx = idx;
     const factTable = tables[idx];
     const joined = autoJoinStarSchema(factTable, tables);
+    state.lastJoinRelations = joined.relations || [];
+    renderJoinModelUI(tables, factTable, state.lastJoinRelations);
 
     state.rawCustomRows = joined.rows;
     state.customHeaders = joined.headers;
@@ -2223,8 +2344,11 @@
       const bestIdx = pickBestFactIndex(tables);
       els.factTableSelect.value = String(bestIdx);
       activateFactTable(bestIdx);
+      if (els.joinModelBar) els.joinModelBar.style.display = "flex";
     } else {
       els.factPickerWrap.style.display = "none";
+      if (els.joinModelBar) els.joinModelBar.style.display = "none";
+      if (els.toggleJoinModelBtn) els.toggleJoinModelBtn.style.display = "none";
       activateFactTable(0);
     }
   });
@@ -2253,13 +2377,59 @@
     showToast("Custom CSV audit updated.");
   });
 
+  if (els.toggleJoinModelBtn && els.joinModelBar) {
+    els.toggleJoinModelBtn.addEventListener("click", () => {
+      const open = els.joinModelBar.style.display !== "none";
+      els.joinModelBar.style.display = open ? "none" : "flex";
+    });
+  }
+
+  if (els.joinDimTableSel) {
+    els.joinDimTableSel.addEventListener("change", () => {
+      const tables = state.uploadedTables || [];
+      const chosenDim = tables.find((t) => t.name === els.joinDimTableSel.value);
+      if (els.joinDimKeySel && chosenDim) {
+        const bestKey =
+          chosenDim.fields.find((f) => /(id|key|code)$/i.test(f.trim())) || chosenDim.fields[0] || "";
+        els.joinDimKeySel.innerHTML = chosenDim.fields
+          .map((f) => `<option value="${esc(f)}">${esc(f)}</option>`)
+          .join("");
+        if (bestKey) els.joinDimKeySel.value = bestKey;
+      }
+    });
+  }
+
+  if (els.applyManualJoinBtn) {
+    els.applyManualJoinBtn.addEventListener("click", () => {
+      const tables = state.uploadedTables;
+      if (!tables || !tables[state.activeFactIdx]) return;
+      const factTable = tables[state.activeFactIdx];
+      const dimName = els.joinDimTableSel ? els.joinDimTableSel.value : "";
+      const dimKey = els.joinDimKeySel ? els.joinDimKeySel.value : "";
+      const factKey = els.joinFactKeySel ? els.joinFactKeySel.value : "";
+      if (!dimName || !dimKey || !factKey) {
+        showToast("Select Dimension Table, Dim Key, and Fact Key first.");
+        return;
+      }
+      state.manualJoins = (state.manualJoins || []).filter(
+        (mj) => !(mj.factName === factTable.name && mj.dimName === dimName)
+      );
+      state.manualJoins.push({ factName: factTable.name, dimName, dimKey, factKey });
+      activateFactTable(state.activeFactIdx);
+    });
+  }
+
   els.resetBtn.addEventListener("click", () => {
     state.rawCustomRows = null;
     state.uploadedTables = null;
+    state.manualJoins = [];
+    state.lastJoinRelations = [];
     state.customHeaders = [];
     state.customFileName = "";
     els.csvInput.value = "";
     els.factPickerWrap.style.display = "none";
+    if (els.toggleJoinModelBtn) els.toggleJoinModelBtn.style.display = "none";
+    if (els.joinModelBar) els.joinModelBar.style.display = "none";
     els.mapper.classList.remove("is-open");
     els.resetBtn.style.display = "none";
     els.sourceTag.textContent = "Source: Built-in Sample Dataset";
