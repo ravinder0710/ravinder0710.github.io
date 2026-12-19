@@ -401,7 +401,7 @@
 
     const totalRiskVal = Number(String(result.kpis[1]?.value || "0").replace(/[^0-9.-]/g, "")) || 0;
     const riskSharePct = totalNumeric > 0 ? ((totalRiskVal / totalNumeric) * 100).toFixed(1) + "%" : "0%";
-    const uniqueFlaggedCount = new Set((result.flagged || []).map((f) => `${f.date}|${f.entity}`)).size;
+    const uniqueFlaggedCount = new Set((result.flagged || []).map((f) => `${f.date}|${f.entity}|${f.metricDisplay}`)).size;
     const anomRate = Math.min(100, (uniqueFlaggedCount / rowCount) * 100).toFixed(1) + "%";
     const highCount = (result.flagged || []).filter((f) => f.severity === "HIGH").length;
     const medCount = (result.flagged || []).filter((f) => f.severity === "MEDIUM").length;
@@ -459,7 +459,7 @@
       if (n >= 1e9) compact = `${(n / 1e9).toFixed(1).replace(/\.0$/, "")}B`;
       else if (n >= 1e6) compact = `${(n / 1e6).toFixed(1).replace(/\.0$/, "")}M`;
       else compact = `${(n / 1e3).toFixed(1).replace(/\.0$/, "")}K`;
-      return `${esc(s)} <span style="font-size:0.58em;font-weight:500;color:var(--ink-2);font-family:var(--mono);white-space:nowrap;">(${compact})</span>`;
+      return `<span style="white-space:nowrap;">${esc(s)}</span><span style="font-size:0.68em;font-weight:500;color:var(--ink-2);font-family:var(--mono);white-space:nowrap;">(${compact})</span>`;
     }
 
     els.kpiGrid.innerHTML = sixKpis
