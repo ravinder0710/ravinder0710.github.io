@@ -443,6 +443,42 @@
       font-size: 0.92rem;
       color: var(--ink-2);
     }
+    .ls-code-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 14px;
+      width: 100%;
+    }
+    .ls-code-card {
+      background: var(--paper);
+      border: 1px solid var(--hair);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .ls-code-pre {
+      margin: 0;
+      padding: 10px 12px;
+      background: #1c1a15;
+      color: #f3efe6;
+      border-radius: 8px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.45;
+      overflow-x: auto;
+      max-height: 290px;
+      white-space: pre;
+    }
+    @media print {
+      body { background: #fff !important; }
+      .ls-topbar, .ls-tabs, .ls-upload-bar, #cleanStudioBar, #colProfileBar, #codeGenBar,
+      #dynamicFilterBar, .ls-chart-ctrls, #moreKpiBar, #moreChartsBar,
+      .ls-table-controls, #showMoreBtn, .ls-footer-actions { display: none !important; }
+      .ls-card, .ls-kpi { break-inside: avoid; box-shadow: none !important; border: 1px solid #ccc !important; }
+      .ls-wrap { max-width: 100% !important; padding: 0 !important; }
+    }
   </style>
 </head>
 <body>
@@ -479,6 +515,8 @@
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
         <button class="ls-btn" id="toggleCleanStudioBtn" type="button">Data Quality &amp; Clean Studio</button>
+        <button class="ls-btn" id="toggleColProfileBtn" type="button">Column Profile</button>
+        <button class="ls-btn" id="toggleCodeGenBtn" type="button">Auto SQL &amp; DAX</button>
         <button class="ls-btn" id="resetSampleBtn" type="button" style="display:none;">Reset to Sample</button>
       </div>
 
@@ -555,6 +593,57 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;">
           <button class="ls-btn ls-btn-primary" id="applyCleanBtn" type="button">Clean &amp; Re-Audit Now</button>
           <button class="ls-btn" id="downloadCleanedCsvBtn" type="button">Download Cleaned CSV</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Power Query Column Profiling Panel -->
+    <section class="ls-upload-bar" id="colProfileBar" style="display:none;flex-direction:column;align-items:stretch;gap:10px;" aria-label="Column Profiling">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <div>
+          <strong style="font-size:14px;">Power Query Column Profile</strong>
+          <span class="ls-mono" style="font-size:11px;color:var(--ink-2);margin-left:8px;">Schema types, null %, cardinality &amp; summary stats</span>
+        </div>
+      </div>
+      <div class="ls-table-wrap">
+        <table class="ls-table">
+          <thead>
+            <tr>
+              <th>Column</th>
+              <th>Type</th>
+              <th>Valid %</th>
+              <th>Nulls</th>
+              <th>Unique</th>
+              <th>Min / Max / Mean (or Sample)</th>
+            </tr>
+          </thead>
+          <tbody id="colProfileBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Auto-Generated SQL & Power BI DAX Panel -->
+    <section class="ls-upload-bar" id="codeGenBar" style="display:none;flex-direction:column;align-items:stretch;gap:12px;" aria-label="Auto SQL and DAX Generator">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <div>
+          <strong style="font-size:14px;">Auto-Generated SQL &amp; Power BI DAX</strong>
+          <span class="ls-mono" style="font-size:11px;color:var(--ink-2);margin-left:8px;">Generated dynamically from your active CSV columns</span>
+        </div>
+      </div>
+      <div class="ls-code-grid">
+        <div class="ls-code-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong class="ls-mono" style="font-size:12px;">SQL Queries (MySQL / PostgreSQL)</strong>
+            <button class="ls-btn" id="copySqlBtn" type="button" style="padding:4px 10px;font-size:11px;">Copy SQL</button>
+          </div>
+          <pre class="ls-code-pre" id="sqlCodeBox"></pre>
+        </div>
+        <div class="ls-code-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong class="ls-mono" style="font-size:12px;">Power BI DAX Measures</strong>
+            <button class="ls-btn" id="copyDaxBtn" type="button" style="padding:4px 10px;font-size:11px;">Copy DAX</button>
+          </div>
+          <pre class="ls-code-pre" id="daxCodeBox"></pre>
         </div>
       </div>
     </section>
@@ -836,6 +925,7 @@
     <!-- Row 4: Export & STAR Story -->
     <section class="ls-footer-actions">
       <button class="ls-btn ls-btn-primary" id="exportCsvBtn" type="button">Export Audit CSV</button>
+      <button class="ls-btn" id="exportPdfBtn" type="button">Export Executive PDF</button>
       <button class="ls-btn" id="copySummaryBtn" type="button">Copy Executive Summary</button>
       <span class="ls-toast" id="actionToast" aria-live="polite"></span>
     </section>
@@ -848,6 +938,6 @@
 
   <script src="js/leakscope-samples.js?v=8"></script>
   <script src="js/leakscope-engine.js?v=8"></script>
-  <script src="js/leakscope-ui.js?v=10"></script>
+  <script src="js/leakscope-ui.js?v=11"></script>
 </body>
 </html>

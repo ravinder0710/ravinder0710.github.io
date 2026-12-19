@@ -100,6 +100,16 @@
     clnNullMode: document.getElementById("clnNullMode"),
     applyCleanBtn: document.getElementById("applyCleanBtn"),
     downloadCleanedCsvBtn: document.getElementById("downloadCleanedCsvBtn"),
+    toggleColProfileBtn: document.getElementById("toggleColProfileBtn"),
+    colProfileBar: document.getElementById("colProfileBar"),
+    colProfileBody: document.getElementById("colProfileBody"),
+    toggleCodeGenBtn: document.getElementById("toggleCodeGenBtn"),
+    codeGenBar: document.getElementById("codeGenBar"),
+    sqlCodeBox: document.getElementById("sqlCodeBox"),
+    daxCodeBox: document.getElementById("daxCodeBox"),
+    copySqlBtn: document.getElementById("copySqlBtn"),
+    copyDaxBtn: document.getElementById("copyDaxBtn"),
+    exportPdfBtn: document.getElementById("exportPdfBtn"),
     trendTitle: document.getElementById("trendChartTitle"),
     breakdownTitle: document.getElementById("breakdownChartTitle"),
     donutTitle: document.getElementById("donutChartTitle"),
@@ -1850,6 +1860,8 @@
       : rawFiltered;
     const result = window.LeakScopeEngine.runAudit(state.mode, rows);
     renderCleanDiagnostics(getRawDataset());
+    if (els.colProfileBar && els.colProfileBar.style.display === "flex") renderColumnProfile(getRawDataset());
+    if (els.codeGenBar && els.codeGenBar.style.display === "flex") renderAutoSqlDax(getRawDataset());
     const activeCurrency = detectCurrency(
       rawFiltered,
       state.rawCustomRows ? els.mapAmount.value : "",
@@ -2455,6 +2467,169 @@
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       showToast(`Downloaded cleaned CSV (${cleaned.length.toLocaleString("en-US")} rows) — Power BI & Excel ready!`);
+    });
+  }
+
+  // Power Query Column Profiling
+  function renderColumnProfile(rows) {
+    if (!els.colProfileBody || !rows || !rows.length) return;
+    const keys = Object.keys(rows[0]).filter((k) => k !== "_source_file");
+    const total = rows.length;
+    const dateKey = (state.rawCustomRows && els.mapDate && els.mapDate.value) || keys.find((k) => /(date|time|timestamp)/i.test(k));
+
+    els.colProfileBody.innerHTML = keys
+      .map((k) => {
+        let nulls = 0;
+        const uniq = new Set();
+        const nums = [];
+        const samples = [];
+        rows.forEach((r) => {
+          const v = r[k];
+          if (isNullishCell(v)) {
+            nulls += 1;
+          } else {
+            const s = String(v).trim();
+            uniq.add(s);
+            if (samples.length < 3 && !samples.includes(s)) samples.push(s);
+            const n = toNumeric(v);
+            if (n !== null) nums.push(n);
+          }
+        });
+        const validPct = Math.round(((total - nulls) / total) * 1000) / 10;
+        const isNum = nums.length > 0 && nums.length >= (total - nulls) * 0.7 && k !== dateKey;
+        const isDate = k === dateKey || (/(date|time)/i.test(k) && samples.some((s) => !Number.isNaN(new Date(s.replace(" ", "T")).getTime())));
+        const dtype = isDate ? "Date" : isNum ? "Number" : "Text";
+        let statsText = samples.join(" · ");
+        if (isNum && nums.length) {
+          let min = nums[0], max = nums[0], sum = 0;
+          nums.forEach((n) => {
+            if (n < min) min = n;
+            if (n > max) max = n;
+            sum += n;
+          });
+          const mean = sum / nums.length;
+          statsText = `Min: ${min.toLocaleString("en-US", { maximumFractionDigits: 2 })} · Max: ${max.toLocaleString("en-US", { maximumFractionDigits: 2 })} · Avg: ${mean.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+        }
+        return `<tr>
+          <td><strong>${esc(k)}</strong></td>
+          <td class="ls-mono">${dtype}</td>
+          <td class="ls-mono">${validPct}%</td>
+          <td class="ls-mono">${nulls.toLocaleString("en-US")}</td>
+          <td class="ls-mono">${uniq.size.toLocaleString("en-US")}</td>
+          <td class="ls-mono" style="font-size:11.5px;color:var(--ink-2);">${esc(statsText)}</td>
+        </tr>`;
+      })
+      .join("");
+  }
+
+  // Auto-Generated SQL & Power BI DAX Code Generator
+  function renderAutoSqlDax(rows) {
+    if (!els.sqlCodeBox || !els.daxCodeBox || !rows || !rows.length) return;
+    const keys = Object.keys(rows[0]).filter((k) => k !== "_source_file");
+    const dateCol = (state.rawCustomRows && els.mapDate && els.mapDate.value) || keys.find((k) => /(date|time|timestamp)/i.test(k)) || keys[0];
+    const entCol = (state.rawCustomRows && els.mapEntity && els.mapEntity.value) || keys.find((k) => /(service|vendor|item|entity|category|branch|product)/i.test(k)) || keys[1] || keys[0];
+    const amtCol = (state.rawCustomRows && els.mapAmount && els.mapAmount.value) || keys.find((k) => /(amount|cost|spend|sales|revenue|price|total)/i.test(k)) || keys[keys.length - 1];
+    const tblName = `fact_${state.mode}_audit`;
+    const pbiTbl = "Fact_Audit";
+
+    els.sqlCodeBox.textContent = `-- 1. Top 10 Drivers & % Share (${tblName})
+SELECT
+  ${entCol},
+  COUNT(*) AS record_count,
+  ROUND(SUM(${amtCol}), 2) AS total_value,
+  ROUND(100.0 * SUM(${amtCol}) / SUM(SUM(${amtCol})) OVER (), 2) AS pct_share
+FROM ${tblName}
+GROUP BY ${entCol}
+ORDER BY total_value DESC
+LIMIT 10;
+
+-- 2. Monthly Trend & MoM Spike Detection (LAG)
+WITH monthly AS (
+  SELECT
+    DATE_FORMAT(${dateCol}, '%Y-%m-01') AS month_start,
+    SUM(${amtCol}) AS monthly_total
+  FROM ${tblName}
+  GROUP BY 1
+)
+SELECT
+  month_start,
+  ROUND(monthly_total, 2) AS monthly_total,
+  ROUND(
+    100.0 * (monthly_total - LAG(monthly_total) OVER (ORDER BY month_start))
+    / NULLIF(LAG(monthly_total) OVER (ORDER BY month_start), 0),
+    2
+  ) AS mom_growth_pct
+FROM monthly
+ORDER BY month_start;`;
+
+    els.daxCodeBox.textContent = `// 1. Core Total Measure
+Total ${prettyLabel(amtCol)} =
+SUM('${pbiTbl}'[${amtCol}])
+
+// 2. Month-over-Month Growth %
+MoM Growth % =
+VAR PrevMonth = CALCULATE([Total ${prettyLabel(amtCol)}], DATEADD(Dim_Date[Date], -1, MONTH))
+RETURN DIVIDE([Total ${prettyLabel(amtCol)}] - PrevMonth, PrevMonth)
+
+// 3. Pareto 80/20 Cumulative %
+Pareto Cumulative % =
+VAR CurrentVal = [Total ${prettyLabel(amtCol)}]
+VAR AllVal = CALCULATE([Total ${prettyLabel(amtCol)}], ALLSELECTED('${pbiTbl}'[${entCol}]))
+VAR CumVal =
+  SUMX(
+    FILTER(ALLSELECTED('${pbiTbl}'[${entCol}]), [Total ${prettyLabel(amtCol)}] >= CurrentVal),
+    [Total ${prettyLabel(amtCol)}]
+  )
+RETURN DIVIDE(CumVal, AllVal)
+
+// 4. Anomaly Spike Flag (> 1.25x Median / Avg)
+Spike Flag =
+VAR AvgVal = AVERAGEX(ALLSELECTED('${pbiTbl}'), [Total ${prettyLabel(amtCol)}])
+RETURN IF([Total ${prettyLabel(amtCol)}] > AvgVal * 1.25, "HIGH SPIKE", "Normal")`;
+  }
+
+  if (els.toggleColProfileBtn && els.colProfileBar) {
+    els.toggleColProfileBtn.addEventListener("click", () => {
+      const isOpen = els.colProfileBar.style.display === "flex";
+      els.colProfileBar.style.display = isOpen ? "none" : "flex";
+      if (!isOpen) renderColumnProfile(getRawDataset());
+    });
+  }
+
+  if (els.toggleCodeGenBtn && els.codeGenBar) {
+    els.toggleCodeGenBtn.addEventListener("click", () => {
+      const isOpen = els.codeGenBar.style.display === "flex";
+      els.codeGenBar.style.display = isOpen ? "none" : "flex";
+      if (!isOpen) renderAutoSqlDax(getRawDataset());
+    });
+  }
+
+  if (els.copySqlBtn && els.sqlCodeBox) {
+    els.copySqlBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(els.sqlCodeBox.textContent);
+        showToast("SQL queries copied to clipboard!");
+      } catch {
+        showToast("Clipboard blocked — select & copy SQL manually.");
+      }
+    });
+  }
+
+  if (els.copyDaxBtn && els.daxCodeBox) {
+    els.copyDaxBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(els.daxCodeBox.textContent);
+        showToast("Power BI DAX measures copied to clipboard!");
+      } catch {
+        showToast("Clipboard blocked — select & copy DAX manually.");
+      }
+    });
+  }
+
+  if (els.exportPdfBtn) {
+    els.exportPdfBtn.addEventListener("click", () => {
+      showToast("Opening Print / Save as PDF dialog...");
+      setTimeout(() => window.print(), 200);
     });
   }
 
