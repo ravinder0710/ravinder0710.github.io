@@ -477,7 +477,8 @@
         </span>
         <span class="ls-source-tag" id="dataSourceTag">Source: Built-in Sample Dataset</span>
       </div>
-      <div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <button class="ls-btn" id="toggleCleanStudioBtn" type="button">Data Quality &amp; Clean Studio</button>
         <button class="ls-btn" id="resetSampleBtn" type="button" style="display:none;">Reset to Sample</button>
       </div>
 
@@ -511,6 +512,49 @@
         </div>
         <div>
           <button class="ls-btn ls-btn-primary" id="runCustomAuditBtn" type="button">Audit Report</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Power Query / Data Quality & Auto-Clean Studio -->
+    <section class="ls-upload-bar" id="cleanStudioBar" style="display:none;flex-direction:column;align-items:stretch;gap:12px;" aria-label="Data Quality and Auto-Clean Studio">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div>
+          <strong style="font-size:14px;">Power Query &amp; Data Quality Studio</strong>
+          <span class="ls-mono" style="font-size:11px;color:var(--ink-2);margin-left:8px;">Scan dirty Kaggle / raw CSVs &amp; export Power BI / Excel ready data</span>
+        </div>
+        <span class="ls-source-tag" id="cleanHealthBadge">Health: --</span>
+      </div>
+
+      <div id="cleanDiagnosticsGrid" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+
+      <div class="ls-mapper is-open" style="margin-top:0;padding-top:10px;gap:12px;align-items:center;">
+        <label class="ls-mono" style="font-size:12px;display:flex;align-items:center;gap:6px;cursor:pointer;">
+          <input type="checkbox" id="clnDedupe" checked /> Remove Exact Duplicates
+        </label>
+        <label class="ls-mono" style="font-size:12px;display:flex;align-items:center;gap:6px;cursor:pointer;">
+          <input type="checkbox" id="clnTrim" checked /> Trim Spaces &amp; Hidden Chars
+        </label>
+        <label class="ls-mono" style="font-size:12px;display:flex;align-items:center;gap:6px;cursor:pointer;">
+          <input type="checkbox" id="clnNumeric" checked /> Clean Currency / Numbers ($, &#8377;, ,)
+        </label>
+        <label class="ls-mono" style="font-size:12px;display:flex;align-items:center;gap:6px;cursor:pointer;">
+          <input type="checkbox" id="clnDates" checked /> Normalize Dates (YYYY-MM-DD)
+        </label>
+        <label class="ls-mono" style="font-size:12px;display:flex;align-items:center;gap:6px;cursor:pointer;">
+          <input type="checkbox" id="clnCase" /> Title-Case Categories
+        </label>
+        <div class="ls-field" style="min-width:190px;">
+          <label for="clnNullMode">Missing / Null Values</label>
+          <select id="clnNullMode">
+            <option value="keep">Keep Nulls As-Is</option>
+            <option value="zero">Fill Missing Numbers with 0</option>
+            <option value="drop">Drop Rows Missing Date/Amount</option>
+          </select>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;">
+          <button class="ls-btn ls-btn-primary" id="applyCleanBtn" type="button">Clean &amp; Re-Audit Now</button>
+          <button class="ls-btn" id="downloadCleanedCsvBtn" type="button">Download Cleaned CSV</button>
         </div>
       </div>
     </section>
@@ -804,6 +848,6 @@
 
   <script src="js/leakscope-samples.js?v=8"></script>
   <script src="js/leakscope-engine.js?v=8"></script>
-  <script src="js/leakscope-ui.js?v=9"></script>
+  <script src="js/leakscope-ui.js?v=10"></script>
 </body>
 </html>

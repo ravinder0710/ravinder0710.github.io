@@ -88,6 +88,18 @@
     varianceSub: document.getElementById("varianceChartSub"),
     toggleMoreChartsBtn: document.getElementById("toggleMoreChartsBtn"),
     extraChartsGrid: document.getElementById("extraChartsGrid"),
+    toggleCleanStudioBtn: document.getElementById("toggleCleanStudioBtn"),
+    cleanStudioBar: document.getElementById("cleanStudioBar"),
+    cleanHealthBadge: document.getElementById("cleanHealthBadge"),
+    cleanDiagnosticsGrid: document.getElementById("cleanDiagnosticsGrid"),
+    clnDedupe: document.getElementById("clnDedupe"),
+    clnTrim: document.getElementById("clnTrim"),
+    clnNumeric: document.getElementById("clnNumeric"),
+    clnDates: document.getElementById("clnDates"),
+    clnCase: document.getElementById("clnCase"),
+    clnNullMode: document.getElementById("clnNullMode"),
+    applyCleanBtn: document.getElementById("applyCleanBtn"),
+    downloadCleanedCsvBtn: document.getElementById("downloadCleanedCsvBtn"),
     trendTitle: document.getElementById("trendChartTitle"),
     breakdownTitle: document.getElementById("breakdownChartTitle"),
     donutTitle: document.getElementById("donutChartTitle"),
@@ -1837,6 +1849,7 @@
       ? normalizeCustomRows(rawFiltered, state.mode)
       : rawFiltered;
     const result = window.LeakScopeEngine.runAudit(state.mode, rows);
+    renderCleanDiagnostics(getRawDataset());
     const activeCurrency = detectCurrency(
       rawFiltered,
       state.rawCustomRows ? els.mapAmount.value : "",
@@ -2238,6 +2251,212 @@
       showToast("Clipboard blocked — select & copy manually.");
     }
   });
+
+  // Power Query / Data Quality & Auto-Clean Studio
+  function isNullishCell(v) {
+    if (v === null || v === undefined) return true;
+    const s = String(v).trim();
+    return s === "" || /^(na|n\/a|null|nan|none|-|--)$/i.test(s);
+  }
+
+  function scanDataQuality(rows) {
+    if (!rows || !rows.length) {
+      return { totalRows: 0, totalCols: 0, dupCount: 0, nullCount: 0, dirtyNumCount: 0, dirtyTextCount: 0, badDateCount: 0, healthPct: 100 };
+    }
+    const keys = Object.keys(rows[0]).filter((k) => k !== "_source_file");
+    const dateKey = (state.rawCustomRows && els.mapDate && els.mapDate.value) || keys.find((k) => /(date|time|timestamp)/i.test(k));
+    const amtKey = (state.rawCustomRows && els.mapAmount && els.mapAmount.value) || keys.find((k) => /(amount|cost|spend|sales|revenue|price|total)/i.test(k));
+
+    const seen = new Set();
+    let dupCount = 0;
+    let nullCount = 0;
+    let dirtyNumCount = 0;
+    let dirtyTextCount = 0;
+    let badDateCount = 0;
+
+    rows.forEach((r) => {
+      const sig = keys.map((k) => String(r[k] ?? "").trim()).join("|");
+      if (seen.has(sig)) dupCount += 1;
+      else seen.add(sig);
+
+      keys.forEach((k) => {
+        const val = r[k];
+        if (isNullishCell(val)) {
+          nullCount += 1;
+          return;
+        }
+        if (typeof val === "string") {
+          if (val !== val.trim() || /\s{2,}/.test(val)) dirtyTextCount += 1;
+          if (k === amtKey && /[$₹€£,]|\bRM\b/i.test(val)) dirtyNumCount += 1;
+        }
+      });
+
+      if (dateKey && !isNullishCell(r[dateKey])) {
+        const d = new Date(String(r[dateKey]).trim().replace(" ", "T"));
+        if (Number.isNaN(d.getTime())) badDateCount += 1;
+      }
+    });
+
+    const totalCells = Math.max(1, rows.length * keys.length);
+    const issueWeight = dupCount * keys.length + nullCount + dirtyNumCount + dirtyTextCount + badDateCount;
+    const healthPct = Math.max(0, Math.min(100, Math.round((1 - issueWeight / totalCells) * 1000) / 10));
+    return { totalRows: rows.length, totalCols: keys.length, dupCount, nullCount, dirtyNumCount, dirtyTextCount, badDateCount, healthPct };
+  }
+
+  function renderCleanDiagnostics(rows) {
+    if (!els.cleanHealthBadge || !els.cleanDiagnosticsGrid) return;
+    const q = scanDataQuality(rows);
+    const tone = q.healthPct >= 95 ? "var(--pine)" : q.healthPct >= 80 ? "#b88b4a" : "#a03f20";
+    els.cleanHealthBadge.textContent = `Health: ${q.healthPct}% (${q.totalRows.toLocaleString("en-US")} rows × ${q.totalCols} cols)`;
+    els.cleanHealthBadge.style.color = tone;
+
+    const pills = [
+      { label: "Exact Duplicates", val: q.dupCount, warn: q.dupCount > 0 },
+      { label: "Null / Blank Cells", val: q.nullCount, warn: q.nullCount > 0 },
+      { label: "Dirty Currency/Nums", val: q.dirtyNumCount, warn: q.dirtyNumCount > 0 },
+      { label: "Extra Spaces", val: q.dirtyTextCount, warn: q.dirtyTextCount > 0 },
+      { label: "Bad Dates", val: q.badDateCount, warn: q.badDateCount > 0 },
+    ];
+    els.cleanDiagnosticsGrid.innerHTML = pills
+      .map(
+        (p) =>
+          `<span class="ls-mono" style="font-size:11px;padding:4px 10px;border-radius:6px;border:1px solid ${
+            p.warn ? "rgba(160,63,32,0.45)" : "var(--hair)"
+          };background:${p.warn ? "rgba(160,63,32,0.08)" : "var(--paper)"};color:${
+            p.warn ? "#a03f20" : "var(--ink-2)"
+          };">${p.label}: <strong>${p.val.toLocaleString("en-US")}</strong></span>`
+      )
+      .join("");
+  }
+
+  function toTitleCase(str) {
+    return str.replace(/\w\S*/g, (txt) => txt.charAt(0).toUpperCase() + txt.slice(1).toLowerCase());
+  }
+
+  function cleanDatasetRows(rows) {
+    if (!rows || !rows.length) return [];
+    const keys = Object.keys(rows[0]).filter((k) => k !== "_source_file");
+    const dateKey = (state.rawCustomRows && els.mapDate && els.mapDate.value) || keys.find((k) => /(date|time|timestamp)/i.test(k));
+    const amtKey = (state.rawCustomRows && els.mapAmount && els.mapAmount.value) || keys.find((k) => /(amount|cost|spend|sales|revenue|price|total)/i.test(k));
+
+    const doDedupe = els.clnDedupe ? els.clnDedupe.checked : true;
+    const doTrim = els.clnTrim ? els.clnTrim.checked : true;
+    const doNumeric = els.clnNumeric ? els.clnNumeric.checked : true;
+    const doDates = els.clnDates ? els.clnDates.checked : true;
+    const doCase = els.clnCase ? els.clnCase.checked : false;
+    const nullMode = (els.clnNullMode && els.clnNullMode.value) || "keep";
+
+    // Detect numeric-ish columns (>60% parseable numbers in sample)
+    const numericCols = new Set();
+    if (amtKey) numericCols.add(amtKey);
+    keys.forEach((k) => {
+      if (k === dateKey) return;
+      const nonNull = rows.slice(0, 60).map((r) => r[k]).filter((v) => !isNullishCell(v));
+      if (nonNull.length >= 3) {
+        const numHits = nonNull.filter((v) => toNumeric(v) !== null).length;
+        if (numHits / nonNull.length >= 0.7) numericCols.add(k);
+      }
+    });
+
+    const seen = new Set();
+    const cleaned = [];
+
+    for (const srcRow of rows) {
+      const r = { ...srcRow };
+      keys.forEach((k) => {
+        let v = r[k];
+        if (isNullishCell(v)) {
+          r[k] = nullMode === "zero" && numericCols.has(k) ? 0 : "";
+          return;
+        }
+        if (typeof v === "string" && doTrim) {
+          v = v.replace(/[\u200B-\u200D\uFEFF\u00A0]/g, " ").replace(/\s+/g, " ").trim();
+        }
+        if (doNumeric && numericCols.has(k) && typeof v === "string") {
+          const parsed = toNumeric(v);
+          if (parsed !== null) v = parsed;
+        }
+        if (doDates && k === dateKey) {
+          const d = new Date(String(v).trim().replace(" ", "T"));
+          if (!Number.isNaN(d.getTime())) {
+            v = d.toISOString().slice(0, 10);
+          }
+        }
+        if (doCase && typeof v === "string" && !numericCols.has(k) && k !== dateKey && !/@|http/i.test(v)) {
+          v = toTitleCase(v);
+        }
+        r[k] = v;
+      });
+
+      if (nullMode === "drop") {
+        if ((dateKey && isNullishCell(r[dateKey])) || (amtKey && isNullishCell(r[amtKey]))) continue;
+      }
+
+      if (doDedupe) {
+        const sig = keys.map((k) => String(r[k] ?? "")).join("|");
+        if (seen.has(sig)) continue;
+        seen.add(sig);
+      }
+      cleaned.push(r);
+    }
+    return cleaned;
+  }
+
+  if (els.toggleCleanStudioBtn && els.cleanStudioBar) {
+    els.toggleCleanStudioBtn.addEventListener("click", () => {
+      const isOpen = els.cleanStudioBar.style.display === "flex";
+      els.cleanStudioBar.style.display = isOpen ? "none" : "flex";
+      if (!isOpen) renderCleanDiagnostics(getRawDataset());
+    });
+  }
+
+  if (els.applyCleanBtn) {
+    els.applyCleanBtn.addEventListener("click", () => {
+      const current = getRawDataset();
+      const before = current.length;
+      const cleaned = cleanDatasetRows(current);
+      if (!cleaned.length) {
+        showToast("Cleaning removed all rows — relax Null/Drop filter.");
+        return;
+      }
+      if (!state.rawCustomRows) {
+        state.rawCustomRows = cleaned;
+        els.mapper.classList.add("is-open");
+        els.resetBtn.style.display = "inline-block";
+        populateMapper(Object.keys(cleaned[0]).filter((k) => k !== "_source_file"));
+      } else {
+        state.rawCustomRows = cleaned;
+      }
+      els.sourceTag.textContent = `Source: Cleaned (${cleaned.length.toLocaleString("en-US")} rows)`;
+      runAndRender(false);
+      showToast(`Cleaned ${before.toLocaleString("en-US")} → ${cleaned.length.toLocaleString("en-US")} rows & re-audited!`);
+    });
+  }
+
+  if (els.downloadCleanedCsvBtn) {
+    els.downloadCleanedCsvBtn.addEventListener("click", () => {
+      const cleaned = cleanDatasetRows(getRawDataset()).map((r) => {
+        const copy = { ...r };
+        delete copy._source_file;
+        return copy;
+      });
+      if (!cleaned.length) {
+        showToast("No rows available to download.");
+        return;
+      }
+      const csv = Papa.unparse(cleaned);
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `signallens-cleaned-powerbi-${state.mode}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Downloaded cleaned CSV (${cleaned.length.toLocaleString("en-US")} rows) — Power BI & Excel ready!`);
+    });
+  }
 
   // Boot
   setMode(getInitialMode());
