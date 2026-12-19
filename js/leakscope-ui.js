@@ -103,12 +103,19 @@
     toggleColProfileBtn: document.getElementById("toggleColProfileBtn"),
     colProfileBar: document.getElementById("colProfileBar"),
     colProfileBody: document.getElementById("colProfileBody"),
-    toggleCodeGenBtn: document.getElementById("toggleCodeGenBtn"),
-    codeGenBar: document.getElementById("codeGenBar"),
-    sqlCodeBox: document.getElementById("sqlCodeBox"),
-    daxCodeBox: document.getElementById("daxCodeBox"),
-    copySqlBtn: document.getElementById("copySqlBtn"),
-    copyDaxBtn: document.getElementById("copyDaxBtn"),
+    toggleStatsBtn: document.getElementById("toggleStatsBtn"),
+    statsBar: document.getElementById("statsBar"),
+    statsColSel: document.getElementById("statsColSel"),
+    statsGrid: document.getElementById("statsGrid"),
+    statsInterpretation: document.getElementById("statsInterpretation"),
+    toggleAbBtn: document.getElementById("toggleAbBtn"),
+    abBar: document.getElementById("abBar"),
+    abDimSel: document.getElementById("abDimSel"),
+    abGroupASel: document.getElementById("abGroupASel"),
+    abGroupBSel: document.getElementById("abGroupBSel"),
+    abMetricSel: document.getElementById("abMetricSel"),
+    abResultGrid: document.getElementById("abResultGrid"),
+    abVerdictBox: document.getElementById("abVerdictBox"),
     exportPdfBtn: document.getElementById("exportPdfBtn"),
     trendTitle: document.getElementById("trendChartTitle"),
     breakdownTitle: document.getElementById("breakdownChartTitle"),
@@ -1861,7 +1868,8 @@
     const result = window.LeakScopeEngine.runAudit(state.mode, rows);
     if (els.cleanStudioBar && els.cleanStudioBar.style.display === "flex") renderCleanDiagnostics(getRawDataset());
     if (els.colProfileBar && els.colProfileBar.style.display === "flex") renderColumnProfile(getRawDataset());
-    if (els.codeGenBar && els.codeGenBar.style.display === "flex") renderAutoSqlDax(getRawDataset());
+    if (els.statsBar && els.statsBar.style.display === "flex") renderStatsPanel(rawFiltered);
+    if (els.abBar && els.abBar.style.display === "flex") renderAbPanel(rawFiltered, true);
     const activeCurrency = detectCurrency(
       rawFiltered,
       state.rawCustomRows ? els.mapAmount.value : "",
@@ -2545,70 +2553,234 @@
       .join("");
   }
 
-  // Auto-Generated SQL & Power BI DAX Code Generator
-  function renderAutoSqlDax(rows) {
-    if (!els.sqlCodeBox || !els.daxCodeBox || !rows || !rows.length) return;
-    const keys = Object.keys(rows[0]).filter((k) => k !== "_source_file");
-    const dateCol = (state.rawCustomRows && els.mapDate && els.mapDate.value) || keys.find((k) => /(date|time|timestamp)/i.test(k)) || keys[0];
-    const entCol = (state.rawCustomRows && els.mapEntity && els.mapEntity.value) || keys.find((k) => /(service|vendor|item|entity|category|branch|product)/i.test(k)) || keys[1] || keys[0];
-    const amtCol = (state.rawCustomRows && els.mapAmount && els.mapAmount.value) || keys.find((k) => /(amount|cost|spend|sales|revenue|price|total)/i.test(k)) || keys[keys.length - 1];
-    const tblName = `fact_${state.mode}_audit`;
-    const pbiTbl = "Fact_Audit";
+  // =========================================================================
+  // STATISTICAL DISTRIBUTION & OUTLIER WORKBENCH
+  // =========================================================================
+  function getNumericCols(rows) {
+    if (!rows || !rows.length) return [];
+    const keys = Object.keys(rows[0]).filter((k) => k !== "_source_file" && !isIdColumnName(k));
+    const sample = rows.slice(0, 80);
+    return keys.filter((k) => {
+      const vals = sample.map((r) => r[k]).filter((v) => v !== null && v !== undefined && v !== "");
+      return vals.length && vals.every((v) => toNumeric(v) !== null);
+    });
+  }
 
-    els.sqlCodeBox.textContent = `-- 1. Top 10 Drivers & % Share (${tblName})
-SELECT
-  ${entCol},
-  COUNT(*) AS record_count,
-  ROUND(SUM(${amtCol}), 2) AS total_value,
-  ROUND(100.0 * SUM(${amtCol}) / SUM(SUM(${amtCol})) OVER (), 2) AS pct_share
-FROM ${tblName}
-GROUP BY ${entCol}
-ORDER BY total_value DESC
-LIMIT 10;
+  function renderStatsPanel(rows) {
+    if (!els.statsGrid || !rows || !rows.length) return;
+    const numCols = getNumericCols(rows);
+    if (!numCols.length) {
+      els.statsGrid.innerHTML = `<div class="ls-kpi"><div class="ls-kpi-label">No Numeric Columns</div><div class="ls-kpi-val">N/A</div></div>`;
+      return;
+    }
 
--- 2. Monthly Trend & MoM Spike Detection (LAG)
-WITH monthly AS (
-  SELECT
-    DATE_FORMAT(${dateCol}, '%Y-%m-01') AS month_start,
-    SUM(${amtCol}) AS monthly_total
-  FROM ${tblName}
-  GROUP BY 1
-)
-SELECT
-  month_start,
-  ROUND(monthly_total, 2) AS monthly_total,
-  ROUND(
-    100.0 * (monthly_total - LAG(monthly_total) OVER (ORDER BY month_start))
-    / NULLIF(LAG(monthly_total) OVER (ORDER BY month_start), 0),
-    2
-  ) AS mom_growth_pct
-FROM monthly
-ORDER BY month_start;`;
+    const defaultAmt =
+      (state.rawCustomRows && els.mapAmount && els.mapAmount.value) ||
+      numCols.find((c) => /(amount|cost|spend|sales|revenue|price|total)/i.test(c)) ||
+      numCols[0];
+    const prev = els.statsColSel.value;
+    const activeCol = numCols.includes(prev) ? prev : defaultAmt;
+    els.statsColSel.innerHTML = numCols
+      .map((c) => `<option value="${esc(c)}"${c === activeCol ? " selected" : ""}>${esc(prettyLabel(c))}</option>`)
+      .join("");
 
-    els.daxCodeBox.textContent = `// 1. Core Total Measure
-Total ${prettyLabel(amtCol)} =
-SUM('${pbiTbl}'[${amtCol}])
+    const vals = [];
+    rows.forEach((r) => {
+      const n = toNumeric(r[activeCol]);
+      if (n !== null) vals.push(n);
+    });
+    if (!vals.length) return;
+    vals.sort((a, b) => a - b);
 
-// 2. Month-over-Month Growth %
-MoM Growth % =
-VAR PrevMonth = CALCULATE([Total ${prettyLabel(amtCol)}], DATEADD(Dim_Date[Date], -1, MONTH))
-RETURN DIVIDE([Total ${prettyLabel(amtCol)}] - PrevMonth, PrevMonth)
+    const n = vals.length;
+    const sum = vals.reduce((s, v) => s + v, 0);
+    const mean = sum / n;
+    const quantile = (p) => {
+      const pos = (n - 1) * p;
+      const base = Math.floor(pos);
+      const rest = pos - base;
+      return vals[base + 1] !== undefined ? vals[base] + rest * (vals[base + 1] - vals[base]) : vals[base];
+    };
+    const q1 = quantile(0.25);
+    const medianVal = quantile(0.5);
+    const q3 = quantile(0.75);
+    const iqr = q3 - q1;
+    const lowerFence = q1 - 1.5 * iqr;
+    const upperFence = q3 + 1.5 * iqr;
+    const outliers = vals.filter((v) => v < lowerFence || v > upperFence).length;
+    const outlierPct = ((outliers / n) * 100).toFixed(1);
 
-// 3. Pareto 80/20 Cumulative %
-Pareto Cumulative % =
-VAR CurrentVal = [Total ${prettyLabel(amtCol)}]
-VAR AllVal = CALCULATE([Total ${prettyLabel(amtCol)}], ALLSELECTED('${pbiTbl}'[${entCol}]))
-VAR CumVal =
-  SUMX(
-    FILTER(ALLSELECTED('${pbiTbl}'[${entCol}]), [Total ${prettyLabel(amtCol)}] >= CurrentVal),
-    [Total ${prettyLabel(amtCol)}]
-  )
-RETURN DIVIDE(CumVal, AllVal)
+    let m2 = 0;
+    let m3 = 0;
+    let m4 = 0;
+    vals.forEach((v) => {
+      const d = v - mean;
+      m2 += d * d;
+      m3 += d * d * d;
+      m4 += d * d * d * d;
+    });
+    const variance = n > 1 ? m2 / (n - 1) : 0;
+    const sd = Math.sqrt(variance);
+    const cvPct = mean !== 0 ? ((sd / Math.abs(mean)) * 100).toFixed(1) : "0";
+    const skewness = sd > 0 ? (m3 / n) / Math.pow(sd, 3) : 0;
+    const kurtosis = sd > 0 ? (m4 / n) / Math.pow(sd, 4) - 3 : 0;
 
-// 4. Anomaly Spike Flag (> 1.25x Median / Avg)
-Spike Flag =
-VAR AvgVal = AVERAGEX(ALLSELECTED('${pbiTbl}'), [Total ${prettyLabel(amtCol)}])
-RETURN IF([Total ${prettyLabel(amtCol)}] > AvgVal * 1.25, "HIGH SPIKE", "Normal")`;
+    const fmtN = (v) => (Math.abs(v) >= 1000 ? Math.round(v).toLocaleString("en-US") : v.toFixed(2));
+    const cards = [
+      { label: "Mean vs Median", val: `${fmtN(mean)} / ${fmtN(medianVal)}`, sub: `n = ${n.toLocaleString("en-US")} valid` },
+      { label: "Std Deviation (SD)", val: fmtN(sd), sub: `CV: ${cvPct}% variability` },
+      { label: "IQR (Q1 → Q3)", val: `${fmtN(q1)} – ${fmtN(q3)}`, sub: `Spread (IQR): ${fmtN(iqr)}` },
+      { label: "Min → Max Range", val: `${fmtN(vals[0])} – ${fmtN(vals[n - 1])}`, sub: `Range: ${fmtN(vals[n - 1] - vals[0])}` },
+      { label: "Skewness / Kurtosis", val: `${skewness.toFixed(2)} / ${kurtosis.toFixed(2)}`, sub: skewness > 0.5 ? "Right-skewed tail" : skewness < -0.5 ? "Left-skewed tail" : "Near symmetric" },
+      { label: "Tukey IQR Outliers", val: `${outlierPct}%`, sub: `${outliers.toLocaleString("en-US")} outside [${fmtN(lowerFence)}, ${fmtN(upperFence)}]`, highlight: Number(outlierPct) >= 5 },
+    ];
+
+    els.statsGrid.innerHTML = cards
+      .map(
+        (c) => `
+        <article class="ls-kpi ${c.highlight ? "is-alert" : ""}">
+          <div class="ls-kpi-label">${esc(c.label)}</div>
+          <div class="ls-kpi-val" style="font-size:clamp(1.1rem,1.45vw,1.45rem);">${esc(c.val)}</div>
+          <div class="ls-kpi-sub">${esc(c.sub)}</div>
+        </article>`
+      )
+      .join("");
+
+    const skewText =
+      skewness > 0.5
+        ? "Right-skewed distribution (high-value tail pulls Mean above Median — Median is a safer typical benchmark)."
+        : skewness < -0.5
+        ? "Left-skewed distribution (low-value tail pulls Mean below Median)."
+        : "Balanced near-symmetric distribution (Mean and Median align closely).";
+    els.statsInterpretation.textContent = `Analyst Summary (${prettyLabel(activeCol)}): ${skewText} ${outliers} statistical outliers (${outlierPct}%) fall outside the 1.5×IQR Tukey fences.`;
+  }
+
+  // =========================================================================
+  // A/B HYPOTHESIS TESTING WORKBENCH (WELCH'S TWO-SAMPLE T-TEST)
+  // =========================================================================
+  function normalCdf(z) {
+    // Abramowitz & Stegun 7.1.26 approximation for standard normal CDF
+    const t = 1 / (1 + 0.2316419 * Math.abs(z));
+    const d = 0.3989422804014327 * Math.exp((-z * z) / 2);
+    const p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+    return z > 0 ? 1 - p : p;
+  }
+
+  function renderAbPanel(rows, rebuildSelectors) {
+    if (!els.abResultGrid || !rows || !rows.length) return;
+    const keys = Object.keys(rows[0]).filter((k) => k !== "_source_file" && !isIdColumnName(k));
+    const numCols = getNumericCols(rows);
+    const dimCols = keys.filter((k) => {
+      if (numCols.includes(k) || isDateLike(rows[0][k])) return false;
+      const uniq = new Set(rows.slice(0, 1000).map((r) => String(r[k] ?? "").trim()).filter(Boolean));
+      return uniq.size >= 2 && uniq.size <= 30;
+    });
+
+    if (!dimCols.length || !numCols.length) {
+      els.abResultGrid.innerHTML = `<div class="ls-kpi"><div class="ls-kpi-label">Insufficient Dimensions</div><div class="ls-kpi-val">N/A</div></div>`;
+      return;
+    }
+
+    if (rebuildSelectors) {
+      const prevDim = els.abDimSel.value;
+      const activeDim = dimCols.includes(prevDim) ? prevDim : dimCols[0];
+      els.abDimSel.innerHTML = dimCols
+        .map((c) => `<option value="${esc(c)}"${c === activeDim ? " selected" : ""}>${esc(prettyLabel(c))}</option>`)
+        .join("");
+
+      const defaultAmt =
+        (state.rawCustomRows && els.mapAmount && els.mapAmount.value) ||
+        numCols.find((c) => /(amount|cost|spend|sales|revenue|price|total)/i.test(c)) ||
+        numCols[0];
+      const prevMet = els.abMetricSel.value;
+      const activeMet = numCols.includes(prevMet) ? prevMet : defaultAmt;
+      els.abMetricSel.innerHTML = numCols
+        .map((c) => `<option value="${esc(c)}"${c === activeMet ? " selected" : ""}>${esc(prettyLabel(c))}</option>`)
+        .join("");
+    }
+
+    const dimCol = els.abDimSel.value || dimCols[0];
+    const metricCol = els.abMetricSel.value || numCols[0];
+
+    const freq = new Map();
+    rows.forEach((r) => {
+      const v = String(r[dimCol] ?? "").trim();
+      if (v) freq.set(v, (freq.get(v) || 0) + 1);
+    });
+    const groups = Array.from(freq.entries()).sort((a, b) => b[1] - a[1]).map(([g]) => g);
+
+    if (rebuildSelectors || !groups.includes(els.abGroupASel.value) || !groups.includes(els.abGroupBSel.value)) {
+      const gA = groups[0] || "";
+      const gB = groups[1] || groups[0] || "";
+      els.abGroupASel.innerHTML = groups.map((g) => `<option value="${esc(g)}"${g === gA ? " selected" : ""}>${esc(g)}</option>`).join("");
+      els.abGroupBSel.innerHTML = groups.map((g) => `<option value="${esc(g)}"${g === gB ? " selected" : ""}>${esc(g)}</option>`).join("");
+    }
+
+    const groupA = els.abGroupASel.value;
+    const groupB = els.abGroupBSel.value;
+    const arrA = [];
+    const arrB = [];
+    rows.forEach((r) => {
+      const g = String(r[dimCol] ?? "").trim();
+      const val = toNumeric(r[metricCol]);
+      if (val === null) return;
+      if (g === groupA) arrA.push(val);
+      if (g === groupB) arrB.push(val);
+    });
+
+    const statsOf = (arr) => {
+      const n = arr.length;
+      if (!n) return { n: 0, mean: 0, var: 0 };
+      const mean = arr.reduce((s, v) => s + v, 0) / n;
+      const v = n > 1 ? arr.reduce((s, x) => s + (x - mean) ** 2, 0) / (n - 1) : 0;
+      return { n, mean, var: v };
+    };
+    const sA = statsOf(arrA);
+    const sB = statsOf(arrB);
+
+    if (sA.n < 2 || sB.n < 2 || groupA === groupB) {
+      els.abResultGrid.innerHTML = `<div class="ls-kpi"><div class="ls-kpi-label">Select Two Distinct Groups</div><div class="ls-kpi-val">n ≥ 2</div><div class="ls-kpi-sub">Group A: ${sA.n} · Group B: ${sB.n}</div></div>`;
+      els.abVerdictBox.textContent = "Pick two different groups with at least 2 numeric observations each to run Welch's t-test.";
+      return;
+    }
+
+    const diff = sB.mean - sA.mean;
+    const liftPct = sA.mean !== 0 ? (diff / Math.abs(sA.mean)) * 100 : 0;
+    const se = Math.sqrt(sA.var / sA.n + sB.var / sB.n);
+    const tStat = se > 0 ? diff / se : 0;
+    const pVal = se > 0 ? Math.min(1, Math.max(0.00001, 2 * (1 - normalCdf(Math.abs(tStat))))) : 1;
+    const ciLow = diff - 1.96 * se;
+    const ciHigh = diff + 1.96 * se;
+    const pooledSd = Math.sqrt(((sA.n - 1) * sA.var + (sB.n - 1) * sB.var) / (sA.n + sB.n - 2));
+    const cohensD = pooledSd > 0 ? Math.abs(diff) / pooledSd : 0;
+    const isSig = pVal < 0.05;
+
+    const fmtM = (v) => (Math.abs(v) >= 1000 ? Math.round(v).toLocaleString("en-US") : v.toFixed(2));
+    const abCards = [
+      { label: `Control (A): ${groupA}`, val: fmtM(sA.mean), sub: `n = ${sA.n.toLocaleString("en-US")}` },
+      { label: `Variant (B): ${groupB}`, val: fmtM(sB.mean), sub: `n = ${sB.n.toLocaleString("en-US")}` },
+      { label: "Relative Lift (B vs A)", val: `${liftPct >= 0 ? "+" : ""}${liftPct.toFixed(1)}%`, sub: `Diff: ${diff >= 0 ? "+" : ""}${fmtM(diff)}` },
+      { label: "Welch t-Stat / Cohen's d", val: `${tStat.toFixed(2)} / ${cohensD.toFixed(2)}`, sub: cohensD >= 0.5 ? "Medium-Large effect" : "Small effect size" },
+      { label: "p-Value (α = 0.05)", val: pVal < 0.001 ? "< 0.001" : pVal.toFixed(4), sub: isSig ? "Significant difference" : "Not significant", highlight: isSig },
+      { label: "95% Confidence Interval", val: `[${fmtM(ciLow)}, ${fmtM(ciHigh)}]`, sub: "Mean difference range" },
+    ];
+
+    els.abResultGrid.innerHTML = abCards
+      .map(
+        (c) => `
+        <article class="ls-kpi ${c.highlight ? "is-alert" : ""}">
+          <div class="ls-kpi-label">${esc(c.label)}</div>
+          <div class="ls-kpi-val" style="font-size:clamp(1.05rem,1.35vw,1.35rem);">${esc(c.val)}</div>
+          <div class="ls-kpi-sub">${esc(c.sub)}</div>
+        </article>`
+      )
+      .join("");
+
+    els.abVerdictBox.style.background = isSig ? "rgba(47, 93, 80, 0.08)" : "var(--paper)";
+    els.abVerdictBox.style.color = isSig ? "var(--pine)" : "var(--ink)";
+    els.abVerdictBox.textContent = isSig
+      ? `Statistically Significant (p = ${pVal < 0.001 ? "< 0.001" : pVal.toFixed(4)} < 0.05): "${groupB}" outperforms/differs from "${groupA}" on ${prettyLabel(metricCol)} by ${liftPct >= 0 ? "+" : ""}${liftPct.toFixed(1)}% (95% CI: [${fmtM(ciLow)}, ${fmtM(ciHigh)}]).`
+      : `Not Statistically Significant (p = ${pVal.toFixed(4)} >= 0.05): Observed ${liftPct >= 0 ? "+" : ""}${liftPct.toFixed(1)}% difference between "${groupB}" and "${groupA}" is within normal sampling noise.`;
   }
 
   if (els.toggleColProfileBtn && els.colProfileBar) {
@@ -2619,35 +2791,34 @@ RETURN IF([Total ${prettyLabel(amtCol)}] > AvgVal * 1.25, "HIGH SPIKE", "Normal"
     });
   }
 
-  if (els.toggleCodeGenBtn && els.codeGenBar) {
-    els.toggleCodeGenBtn.addEventListener("click", () => {
-      const isOpen = els.codeGenBar.style.display === "flex";
-      els.codeGenBar.style.display = isOpen ? "none" : "flex";
-      if (!isOpen) renderAutoSqlDax(getRawDataset());
+  if (els.toggleStatsBtn && els.statsBar) {
+    els.toggleStatsBtn.addEventListener("click", () => {
+      const isOpen = els.statsBar.style.display === "flex";
+      els.statsBar.style.display = isOpen ? "none" : "flex";
+      if (!isOpen) renderStatsPanel(applyDynamicFilters(getRawDataset()));
     });
   }
 
-  if (els.copySqlBtn && els.sqlCodeBox) {
-    els.copySqlBtn.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(els.sqlCodeBox.textContent);
-        showToast("SQL queries copied to clipboard!");
-      } catch {
-        showToast("Clipboard blocked — select & copy SQL manually.");
-      }
+  if (els.statsColSel) {
+    els.statsColSel.addEventListener("change", () => {
+      renderStatsPanel(applyDynamicFilters(getRawDataset()));
     });
   }
 
-  if (els.copyDaxBtn && els.daxCodeBox) {
-    els.copyDaxBtn.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(els.daxCodeBox.textContent);
-        showToast("Power BI DAX measures copied to clipboard!");
-      } catch {
-        showToast("Clipboard blocked — select & copy DAX manually.");
-      }
+  if (els.toggleAbBtn && els.abBar) {
+    els.toggleAbBtn.addEventListener("click", () => {
+      const isOpen = els.abBar.style.display === "flex";
+      els.abBar.style.display = isOpen ? "none" : "flex";
+      if (!isOpen) renderAbPanel(applyDynamicFilters(getRawDataset()), true);
     });
   }
+
+  if (els.abDimSel) {
+    els.abDimSel.addEventListener("change", () => renderAbPanel(applyDynamicFilters(getRawDataset()), true));
+  }
+  [els.abGroupASel, els.abGroupBSel, els.abMetricSel].forEach((sel) => {
+    if (sel) sel.addEventListener("change", () => renderAbPanel(applyDynamicFilters(getRawDataset()), false));
+  });
 
   if (els.exportPdfBtn) {
     els.exportPdfBtn.addEventListener("click", () => {

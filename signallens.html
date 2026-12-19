@@ -516,7 +516,8 @@
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
         <button class="ls-btn" id="toggleCleanStudioBtn" type="button">Data Quality &amp; Clean Studio</button>
         <button class="ls-btn" id="toggleColProfileBtn" type="button">Column Profile</button>
-        <button class="ls-btn" id="toggleCodeGenBtn" type="button">Auto SQL &amp; DAX</button>
+        <button class="ls-btn" id="toggleStatsBtn" type="button">Statistics</button>
+        <button class="ls-btn" id="toggleAbBtn" type="button">A/B Testing</button>
         <button class="ls-btn" id="resetSampleBtn" type="button" style="display:none;">Reset to Sample</button>
       </div>
 
@@ -622,30 +623,50 @@
       </div>
     </section>
 
-    <!-- Auto-Generated SQL & Power BI DAX Panel -->
-    <section class="ls-upload-bar" id="codeGenBar" style="display:none;flex-direction:column;align-items:stretch;gap:12px;" aria-label="Auto SQL and DAX Generator">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+    <!-- Statistical Workbench Panel -->
+    <section class="ls-upload-bar" id="statsBar" style="display:none;flex-direction:column;align-items:stretch;gap:12px;" aria-label="Descriptive and Inferential Statistics">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
         <div>
-          <strong style="font-size:14px;">Auto-Generated SQL &amp; Power BI DAX</strong>
-          <span class="ls-mono" style="font-size:11px;color:var(--ink-2);margin-left:8px;">Generated dynamically from your active CSV columns</span>
+          <strong style="font-size:14px;">Statistical Distribution &amp; Outlier Analysis</strong>
+          <span class="ls-mono" style="font-size:11px;color:var(--ink-2);margin-left:8px;">Mean, Median, SD, Variance, Quartiles, Skewness &amp; Tukey IQR Outliers</span>
+        </div>
+        <div class="ls-field" style="min-width:200px;">
+          <label for="statsColSel">Numeric Metric</label>
+          <select id="statsColSel"></select>
         </div>
       </div>
-      <div class="ls-code-grid">
-        <div class="ls-code-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <strong class="ls-mono" style="font-size:12px;">SQL Queries (MySQL / PostgreSQL)</strong>
-            <button class="ls-btn" id="copySqlBtn" type="button" style="padding:4px 10px;font-size:11px;">Copy SQL</button>
-          </div>
-          <pre class="ls-code-pre" id="sqlCodeBox"></pre>
-        </div>
-        <div class="ls-code-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <strong class="ls-mono" style="font-size:12px;">Power BI DAX Measures</strong>
-            <button class="ls-btn" id="copyDaxBtn" type="button" style="padding:4px 10px;font-size:11px;">Copy DAX</button>
-          </div>
-          <pre class="ls-code-pre" id="daxCodeBox"></pre>
+      <div class="ls-kpis" id="statsGrid" style="margin-bottom:0;"></div>
+      <div id="statsInterpretation" class="ls-mono" style="font-size:12px;color:var(--ink);padding:10px 12px;background:var(--paper);border:1px solid var(--hair);border-radius:8px;"></div>
+    </section>
+
+    <!-- A/B Testing Workbench Panel -->
+    <section class="ls-upload-bar" id="abBar" style="display:none;flex-direction:column;align-items:stretch;gap:12px;" aria-label="A/B Hypothesis Testing">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div>
+          <strong style="font-size:14px;">A/B Hypothesis Testing (Welch&apos;s t-Test)</strong>
+          <span class="ls-mono" style="font-size:11px;color:var(--ink-2);margin-left:8px;">Compare Control (A) vs Variant (B) for Statistical Significance (p &lt; 0.05)</span>
         </div>
       </div>
+      <div class="ls-mapper is-open" style="margin-top:0;padding-top:0;border-top:none;">
+        <div class="ls-field">
+          <label for="abDimSel">Split Dimension</label>
+          <select id="abDimSel"></select>
+        </div>
+        <div class="ls-field">
+          <label for="abGroupASel">Group A (Control)</label>
+          <select id="abGroupASel"></select>
+        </div>
+        <div class="ls-field">
+          <label for="abGroupBSel">Group B (Variant)</label>
+          <select id="abGroupBSel"></select>
+        </div>
+        <div class="ls-field">
+          <label for="abMetricSel">Target Metric</label>
+          <select id="abMetricSel"></select>
+        </div>
+      </div>
+      <div class="ls-kpis" id="abResultGrid" style="margin-bottom:0;"></div>
+      <div id="abVerdictBox" class="ls-mono" style="font-size:12px;padding:10px 12px;border-radius:8px;border:1px solid var(--hair);"></div>
     </section>
 
     <!-- Dynamic Multi-Column Slicers (Auto-detected from CSV / Sample) -->
@@ -936,8 +957,8 @@
     </details>
   </main>
 
-  <script src="js/leakscope-samples.js?v=8"></script>
-  <script src="js/leakscope-engine.js?v=8"></script>
-  <script src="js/leakscope-ui.js?v=13"></script>
+  <script src="js/leakscope-samples.js?v=9"></script>
+  <script src="js/leakscope-engine.js?v=9"></script>
+  <script src="js/leakscope-ui.js?v=14"></script>
 </body>
 </html>
