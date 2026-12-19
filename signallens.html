@@ -518,6 +518,7 @@
         <button class="ls-btn" id="toggleColProfileBtn" type="button">Column Profile</button>
         <button class="ls-btn" id="toggleStatsBtn" type="button">Statistics</button>
         <button class="ls-btn" id="toggleAbBtn" type="button">A/B Testing</button>
+        <button class="ls-btn" id="togglePrdBtn" type="button">Project Requirement Doc</button>
         <button class="ls-btn" id="resetSampleBtn" type="button" style="display:none;">Reset to Sample</button>
       </div>
 
@@ -623,7 +624,58 @@
       </div>
     </section>
 
-    <!-- Statistical Workbench Panel -->
+    <!-- Project Requirement Document (PRD) Blueprint & Dummy Data Studio -->
+    <section class="ls-upload-bar" id="prdBar" style="display:none;flex-direction:column;align-items:stretch;gap:12px;" aria-label="Project Requirement Document Analyzer">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div>
+          <strong style="font-size:14px;">Project Requirement Doc &rarr; Schema, Charts &amp; 10K Dummy Data Studio</strong>
+          <span class="ls-mono" style="font-size:11px;color:var(--ink-2);margin-left:8px;">100% Browser-Side &middot; Zero API Key &middot; Client-Safe Synthetic Data</span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <label class="ls-file-label" for="prdFileInput" style="padding:5px 10px;font-size:11px;">Upload .TXT / .MD Doc</label>
+          <input class="ls-file-input" id="prdFileInput" type="file" accept=".txt,.md,.csv,.json" />
+          <button class="ls-btn" id="prdSampleBtn" type="button" style="padding:5px 10px;font-size:11px;">Load Sample BRD</button>
+        </div>
+      </div>
+      <textarea id="prdInputText" rows="4" placeholder="Paste your BRD / PRD / client requirements here (e.g., 'Build an E-commerce & Retail dashboard tracking monthly revenue by region, city, channel, conversion funnel, customer churn, and A/B test on checkout variants...')" style="width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--hair-strong);background:var(--paper);color:var(--ink);font-family:var(--mono);font-size:12px;resize:vertical;"></textarea>
+      <div class="ls-mapper is-open" style="margin-top:0;padding-top:0;border-top:none;">
+        <div class="ls-field">
+          <label for="prdRowCount">Dummy Rows (Browser)</label>
+          <select id="prdRowCount">
+            <option value="10000" selected>10,000 rows</option>
+            <option value="25000">25,000 rows</option>
+            <option value="50000">50,000 rows</option>
+          </select>
+        </div>
+        <div class="ls-field">
+          <label for="prdTableCount">Target Files (1&ndash;100)</label>
+          <input id="prdTableCount" type="number" min="1" max="100" value="5" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid var(--hair-strong);background:var(--paper);color:var(--ink);font-family:var(--mono);font-size:12px;" />
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;">
+          <button class="ls-btn ls-btn-primary" id="analyzePrdBtn" type="button">Analyze Requirement Doc</button>
+        </div>
+      </div>
+      <div id="prdOutputWrap" style="display:none;flex-direction:column;gap:12px;">
+        <div class="ls-kpis" id="prdPlanGrid" style="margin-bottom:0;"></div>
+        <div class="ls-code-grid">
+          <div class="ls-code-card">
+            <strong class="ls-mono" style="font-size:12px;">Recommended Tables, Columns &amp; Charts</strong>
+            <pre class="ls-code-pre" id="prdSchemaBox" style="max-height:240px;"></pre>
+          </div>
+          <div class="ls-code-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong class="ls-mono" style="font-size:12px;">Python (Faker) Multi-File Generator</strong>
+              <button class="ls-btn" id="copyPrdPyBtn" type="button" style="padding:4px 10px;font-size:11px;">Copy Python Script</button>
+            </div>
+            <pre class="ls-code-pre" id="prdPyBox" style="max-height:240px;"></pre>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button class="ls-btn ls-btn-primary" id="downloadPrdCsvBtn" type="button">Download 10K Dummy CSV</button>
+          <button class="ls-btn" id="loadPrdLiveBtn" type="button">Load Dummy Data into SignalLens</button>
+        </div>
+      </div>
+    </section>
     <section class="ls-upload-bar" id="statsBar" style="display:none;flex-direction:column;align-items:stretch;gap:12px;" aria-label="Descriptive and Inferential Statistics">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
         <div>
@@ -959,6 +1011,6 @@
 
   <script src="js/leakscope-samples.js?v=9"></script>
   <script src="js/leakscope-engine.js?v=9"></script>
-  <script src="js/leakscope-ui.js?v=14"></script>
+  <script src="js/leakscope-ui.js?v=15"></script>
 </body>
 </html>

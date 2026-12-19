@@ -116,6 +116,21 @@
     abMetricSel: document.getElementById("abMetricSel"),
     abResultGrid: document.getElementById("abResultGrid"),
     abVerdictBox: document.getElementById("abVerdictBox"),
+    togglePrdBtn: document.getElementById("togglePrdBtn"),
+    prdBar: document.getElementById("prdBar"),
+    prdFileInput: document.getElementById("prdFileInput"),
+    prdSampleBtn: document.getElementById("prdSampleBtn"),
+    prdInputText: document.getElementById("prdInputText"),
+    prdRowCount: document.getElementById("prdRowCount"),
+    prdTableCount: document.getElementById("prdTableCount"),
+    analyzePrdBtn: document.getElementById("analyzePrdBtn"),
+    prdOutputWrap: document.getElementById("prdOutputWrap"),
+    prdPlanGrid: document.getElementById("prdPlanGrid"),
+    prdSchemaBox: document.getElementById("prdSchemaBox"),
+    prdPyBox: document.getElementById("prdPyBox"),
+    copyPrdPyBtn: document.getElementById("copyPrdPyBtn"),
+    downloadPrdCsvBtn: document.getElementById("downloadPrdCsvBtn"),
+    loadPrdLiveBtn: document.getElementById("loadPrdLiveBtn"),
     exportPdfBtn: document.getElementById("exportPdfBtn"),
     trendTitle: document.getElementById("trendChartTitle"),
     breakdownTitle: document.getElementById("breakdownChartTitle"),
@@ -2819,6 +2834,316 @@
   [els.abGroupASel, els.abGroupBSel, els.abMetricSel].forEach((sel) => {
     if (sel) sel.addEventListener("change", () => renderAbPanel(applyDynamicFilters(getRawDataset()), false));
   });
+
+  // =========================================================================
+  // PROJECT REQUIREMENT DOC (PRD) -> SCHEMA, CHARTS & 10K DUMMY STUDIO
+  // =========================================================================
+  let lastPrdBlueprint = null;
+
+  function analyzePrdText(rawText, rowTarget, tableTarget) {
+    const t = String(rawText || "").toLowerCase();
+    const numRows = Math.max(1000, Math.min(50000, Number(rowTarget) || 10000));
+    const numTables = Math.max(1, Math.min(100, Number(tableTarget) || 5));
+
+    let domain = "Retail & E-Commerce";
+    let currency = "$";
+    if (/(inr|rupee|₹|india|gst|upi)/i.test(t)) currency = "₹";
+    else if (/(rm\b|myr|malaysia)/i.test(t)) currency = "RM";
+
+    if (/(loan|bank|credit|invoice|finance|payment|fraud|aml)/i.test(t)) domain = "Finance & Risk";
+    else if (/(patient|hospital|clinic|medical|health|diagnosis|treatment)/i.test(t)) domain = "Healthcare & RCM";
+    else if (/(cloud|aws|server|backup|sla|mttr|incident|devops|uptime)/i.test(t)) domain = "CloudOps & Reliability";
+    else if (/(employee|hr|attrition|salary|workforce|hiring)/i.test(t)) domain = "HR & Workforce";
+
+    const hasGeo = /(region|country|city|state|location|branch|territory|map|geo)/i.test(t);
+    const hasFunnel = /(funnel|conversion|stage|signup|checkout|lead|click|bounce)/i.test(t);
+    const hasAb = /(a\/b|ab test|variant|control|experiment|channel|campaign)/i.test(t);
+    const hasChurn = /(churn|retention|cancel|renewal|subscription|clv|ltv)/i.test(t);
+
+    const metricName =
+      domain === "Finance & Risk"
+        ? "Amount"
+        : domain === "Healthcare & RCM"
+        ? "Treatment_Cost"
+        : domain === "CloudOps & Reliability"
+        ? "Cost_USD"
+        : domain === "HR & Workforce"
+        ? "Monthly_Salary"
+        : "Revenue";
+
+    const entityName =
+      domain === "Finance & Risk"
+        ? "Vendor_Or_Product"
+        : domain === "Healthcare & RCM"
+        ? "Department"
+        : domain === "CloudOps & Reliability"
+        ? "Service"
+        : domain === "HR & Workforce"
+        ? "Department"
+        : "Product_Category";
+
+    const columns = [
+      { name: "Record_ID", type: "STRING (PK)" },
+      { name: "Transaction_Date", type: "DATE (YYYY-MM-DD)" },
+      { name: entityName, type: "CATEGORY (DIM)" },
+      { name: "Region_City", type: hasGeo ? "GEO (CITY/COUNTRY)" : "SEGMENT (DIM)" },
+      { name: "Channel_Variant", type: hasAb ? "EXPERIMENT GROUP (A/B)" : "CHANNEL (DIM)" },
+      { name: "Status_Flag", type: "STATUS (Completed/Pending/Risk)" },
+      { name: "Quantity_Units", type: "INTEGER" },
+      { name: metricName, type: `NUMERIC (${currency})` },
+    ];
+
+    const charts = [
+      `1. Monthly / Quarterly ${prettyLabel(metricName)} Trend (Time Intelligence Curve)`,
+      `2. Top ${prettyLabel(entityName)} Performance & Variance (Horizontal Bar)`,
+      `3. ${prettyLabel(entityName)} Share Breakdown (Donut Chart)`,
+      `4. ${prettyLabel(metricName)} Outlier & Anomaly Scatter`,
+    ];
+    if (hasGeo) charts.push("5. Interactive Geo Bubble Map (Region / City / Country)");
+    if (hasFunnel) charts.push("6. Stage / Conversion Funnel");
+    if (hasAb) charts.push("7. Welch's A/B Hypothesis Test (Control vs Variant p-Value)");
+    if (hasChurn) charts.push("8. Retention & Cohort Decay Curve");
+    charts.push("9. Tukey IQR Statistics (Mean, Median, SD, Skewness, Outliers)");
+
+    // Build 1 to 100 tables Star Schema plan
+    const coreTables = [
+      `fact_transactions (${numRows.toLocaleString("en-US")} rows — PK: Record_ID, FK: DateKey, EntityKey, GeoKey)`,
+      `dim_date (730 rows — DateKey, Month, Quarter, Year, IsWeekend)`,
+      `dim_entity (50 rows — EntityKey, ${entityName}, Tier, Owner)`,
+      `dim_geography (120 rows — GeoKey, City, State, Country, Region)`,
+      `dim_channel_experiment (10 rows — ChannelKey, Channel_Variant, Campaign)`,
+    ];
+    const tablesPlan = [];
+    for (let i = 0; i < numTables; i++) {
+      if (i < coreTables.length) {
+        tablesPlan.push(`${i + 1}. ${coreTables[i]}`);
+      } else {
+        const partIdx = i - coreTables.length + 1;
+        tablesPlan.push(`${i + 1}. fact_partition_${String(partIdx).padStart(2, "0")}.csv (monthly/regional shard for scalable ingestion)`);
+      }
+    }
+
+    return { domain, currency, numRows, numTables, metricName, entityName, columns, charts, tablesPlan, hasGeo, hasFunnel, hasAb };
+  }
+
+  function generateDummyRows(bp) {
+    const entitiesByDomain = {
+      "Finance & Risk": ["Cloud Vendor A", "Logistics Partner", "Enterprise SaaS", "Payment Gateway", "Advisory Ops"],
+      "Healthcare & RCM": ["Cardiology", "Orthopedics", "Outpatient", "Diagnostics", "Emergency"],
+      "CloudOps & Reliability": ["Compute-EC2", "Storage-S3", "Managed-RDS", "Serverless-API", "Backup-Vault"],
+      "HR & Workforce": ["Engineering", "Sales", "Data & BI", "Operations", "Customer Success"],
+      "Retail & E-Commerce": ["Electronics", "Apparel", "Home & Kitchen", "Beauty", "Sports"],
+    };
+    const entities = entitiesByDomain[bp.domain] || entitiesByDomain["Retail & E-Commerce"];
+    const geos =
+      bp.currency === "₹"
+        ? ["Mumbai", "Delhi", "Bengaluru", "Jaipur", "Hyderabad", "Pune"]
+        : bp.currency === "RM"
+        ? ["Kuala Lumpur", "Klang", "Subang", "Puchong", "Cheras"]
+        : ["New York", "California", "Texas", "London", "India", "Singapore"];
+    const channels = bp.hasAb ? ["Control_A", "Variant_B", "Organic", "Paid_Search"] : ["Direct", "Partner", "Organic", "Referral"];
+    const statuses = ["Completed", "Completed", "Completed", "Completed", "Pending", "Flagged"];
+
+    const rows = new Array(bp.numRows);
+    const startMs = new Date("2025-01-01T00:00:00Z").getTime();
+    const spanMs = 365 * 24 * 3600 * 1000;
+
+    for (let i = 0; i < bp.numRows; i++) {
+      const d = new Date(startMs + Math.floor((i / bp.numRows) * spanMs));
+      const dateStr = d.toISOString().slice(0, 10);
+      const ent = entities[i % entities.length];
+      const geo = geos[(i * 3) % geos.length];
+      const ch = channels[(i * 7) % channels.length];
+      const st = statuses[(i * 11) % statuses.length];
+      const qty = 1 + (i % 5);
+      const isVariant = ch === "Variant_B";
+      const isSpike = i % 47 === 0;
+      const base = 120 + ((i * 37) % 850) + (isVariant ? 95 : 0);
+      const amount = Math.round((isSpike ? base * 2.6 : base) * qty);
+
+      rows[i] = {
+        Record_ID: `REC_${String(i + 1).padStart(6, "0")}`,
+        Transaction_Date: dateStr,
+        [bp.entityName]: ent,
+        Region_City: geo,
+        Channel_Variant: ch,
+        Status_Flag: st,
+        Quantity_Units: qty,
+        [bp.metricName]: amount,
+      };
+    }
+    return rows;
+  }
+
+  function buildPythonFakerScript(bp) {
+    return `# Auto-Generated Synthetic Data Generator (${bp.domain})
+# Generates ${bp.numTables} relational CSV file(s) with ${bp.numRows.toLocaleString("en-US")}+ client-safe dummy rows
+# Run locally: pip install faker pandas numpy
+
+import os, math
+import numpy as np
+import pandas as pd
+from faker import Faker
+
+fake = Faker()
+np.random.seed(42)
+OUT_DIR = "synthetic_${bp.domain.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_data"
+os.makedirs(OUT_DIR, exist_ok=True)
+
+N_ROWS = ${bp.numRows}
+N_FILES = ${bp.numTables}
+
+# 1. Dimension Tables
+dim_entity = pd.DataFrame({
+    "EntityKey": range(1, 6),
+    "${bp.entityName}": ["Segment_A", "Segment_B", "Segment_C", "Segment_D", "Segment_E"]
+})
+dim_geo = pd.DataFrame({
+    "GeoKey": range(1, 7),
+    "Region_City": ["Mumbai", "Delhi", "Bengaluru", "London", "New York", "Singapore"]
+})
+
+if N_FILES >= 2:
+    dim_entity.to_csv(f"{OUT_DIR}/dim_entity.csv", index=False)
+if N_FILES >= 3:
+    dim_geo.to_csv(f"{OUT_DIR}/dim_geo.csv", index=False)
+
+# 2. Partitioned Fact Tables (Total ${bp.numRows} rows across remaining files)
+fact_files = max(1, N_FILES - 2 if N_FILES >= 3 else N_FILES)
+chunk = math.ceil(N_ROWS / fact_files)
+dates = pd.date_range("2025-01-01", periods=365, freq="D")
+
+for p in range(fact_files):
+    rows_n = min(chunk, N_ROWS - p * chunk)
+    if rows_n <= 0:
+        break
+    df = pd.DataFrame({
+        "Record_ID": [f"REC_{p}_{i:06d}" for i in range(rows_n)],
+        "Transaction_Date": np.random.choice(dates, size=rows_n).astype(str),
+        "EntityKey": np.random.randint(1, 6, size=rows_n),
+        "GeoKey": np.random.randint(1, 7, size=rows_n),
+        "Channel_Variant": np.random.choice(["Control_A", "Variant_B", "Organic"], size=rows_n),
+        "Status_Flag": np.random.choice(["Completed", "Completed", "Pending", "Flagged"], size=rows_n),
+        "Quantity_Units": np.random.randint(1, 6, size=rows_n),
+        "${bp.metricName}": np.round(np.random.lognormal(mean=6.0, sigma=0.6, size=rows_n), 2),
+    })
+    df.to_csv(f"{OUT_DIR}/fact_transactions_part_{p+1:02d}.csv", index=False)
+
+print(f"Generated {N_ROWS} dummy rows across {N_FILES} file(s) in ./{OUT_DIR}/")`;
+  }
+
+  function runPrdAnalysis() {
+    if (!els.prdInputText) return;
+    const text = els.prdInputText.value.trim();
+    if (!text) {
+      showToast("Paste a requirement doc or click 'Load Sample BRD' first.");
+      return;
+    }
+    const bp = analyzePrdText(text, els.prdRowCount.value, els.prdTableCount.value);
+    lastPrdBlueprint = bp;
+
+    els.prdOutputWrap.style.display = "flex";
+    els.prdPlanGrid.innerHTML = [
+      { label: "Detected Domain", val: bp.domain, sub: `Currency: ${bp.currency}` },
+      { label: "Recommended Files", val: `${bp.numTables} CSV(s)`, sub: bp.numTables > 1 ? "Star Schema (Fact + Dims)" : "Single Flat Fact Table" },
+      { label: "Dummy Sample Size", val: `${(bp.numRows / 1000).toFixed(0)}K rows`, sub: "100% client-safe synthetic" },
+      { label: "Schema Columns", val: `${bp.columns.length} cols`, sub: "PK, Date, Geo, Experiment, Metric" },
+      { label: "Recommended Charts", val: `${bp.charts.length} visuals`, sub: "Auto-mapped to SignalLens" },
+      { label: "AI API Cost", val: "₹0", sub: "100% deterministic in-browser" },
+    ]
+      .map(
+        (k) => `
+        <article class="ls-kpi">
+          <div class="ls-kpi-label">${esc(k.label)}</div>
+          <div class="ls-kpi-val" style="font-size:clamp(1.1rem,1.45vw,1.45rem);">${esc(k.val)}</div>
+          <div class="ls-kpi-sub">${esc(k.sub)}</div>
+        </article>`
+      )
+      .join("");
+
+    els.prdSchemaBox.textContent = [
+      `=== RECOMMENDED TABLES (${bp.numTables} FILE PLAN) ===`,
+      ...bp.tablesPlan,
+      "",
+      `=== FACT TABLE COLUMNS (${bp.columns.length}) ===`,
+      ...bp.columns.map((c) => `- ${c.name} : ${c.type}`),
+      "",
+      `=== RECOMMENDED CHARTS & ANALYTICS ===`,
+      ...bp.charts,
+    ].join("\n");
+
+    els.prdPyBox.textContent = buildPythonFakerScript(bp);
+    showToast(`PRD analyzed: ${bp.domain} · ${bp.numTables} files · ${bp.numRows.toLocaleString("en-US")} dummy rows ready.`);
+  }
+
+  if (els.togglePrdBtn && els.prdBar) {
+    els.togglePrdBtn.addEventListener("click", () => {
+      const isOpen = els.prdBar.style.display === "flex";
+      els.prdBar.style.display = isOpen ? "none" : "flex";
+    });
+  }
+
+  if (els.prdSampleBtn && els.prdInputText) {
+    els.prdSampleBtn.addEventListener("click", () => {
+      els.prdInputText.value =
+        "Client BRD: Build an E-commerce & Retail Performance Dashboard tracking monthly revenue in INR across Indian cities (Mumbai, Delhi, Bengaluru, Jaipur). Include conversion funnel stages, customer churn indicators, A/B testing between Control_A and Variant_B checkout flows, and anomaly detection without uploading real client data.";
+      runPrdAnalysis();
+    });
+  }
+
+  if (els.prdFileInput && els.prdInputText) {
+    els.prdFileInput.addEventListener("change", async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      els.prdInputText.value = await f.text();
+      runPrdAnalysis();
+    });
+  }
+
+  if (els.analyzePrdBtn) {
+    els.analyzePrdBtn.addEventListener("click", runPrdAnalysis);
+  }
+
+  if (els.copyPrdPyBtn && els.prdPyBox) {
+    els.copyPrdPyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(els.prdPyBox.textContent);
+        showToast("Python Faker script copied to clipboard!");
+      } catch {
+        showToast("Clipboard blocked — copy script manually.");
+      }
+    });
+  }
+
+  if (els.downloadPrdCsvBtn) {
+    els.downloadPrdCsvBtn.addEventListener("click", () => {
+      if (!lastPrdBlueprint) return;
+      const rows = generateDummyRows(lastPrdBlueprint);
+      const csv = Papa.unparse(rows);
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `signallens-dummy-${lastPrdBlueprint.numRows}-rows.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Downloaded ${rows.length.toLocaleString("en-US")}-row client-safe dummy CSV!`);
+    });
+  }
+
+  if (els.loadPrdLiveBtn) {
+    els.loadPrdLiveBtn.addEventListener("click", () => {
+      if (!lastPrdBlueprint) return;
+      const rows = generateDummyRows(lastPrdBlueprint);
+      const headers = Object.keys(rows[0]);
+      state.uploadedTables = [{ name: `prd_dummy_${lastPrdBlueprint.numRows}.csv`, rows, fields: headers }];
+      els.factPickerWrap.style.display = "none";
+      activateFactTable(0);
+      showToast(`Loaded ${rows.length.toLocaleString("en-US")} dummy rows into SignalLens!`);
+    });
+  }
 
   if (els.exportPdfBtn) {
     els.exportPdfBtn.addEventListener("click", () => {
