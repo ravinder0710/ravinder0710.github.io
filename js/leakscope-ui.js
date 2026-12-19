@@ -1,0 +1,1055 @@
+/**
+ * LeakScope UI Controller
+ * Handles ?mode= routing, PapaParse CSV upload & auto-column mapping,
+ * Chart.js rendering, table filtering, CSV export, and STAR story rendering.
+ */
+(function () {
+  "use strict";
+
+  const VALID_MODES = ["cloudops", "finance", "consumer"];
+
+  const state = {
+    mode: "cloudops",
+    rawCustomRows: null,
+    customHeaders: [],
+    customFileName: "",
+    severityFilter: "ALL",
+    tableView: "all",
+    visibleLimit: 20,
+    randomSeedRows: null,
+    searchQuery: "",
+    slicerValues: {},
+    lastResult: null,
+    trendChart: null,
+    breakdownChart: null,
+    donutChart: null,
+    scatterChart: null,
+    geoChart: null,
+    funnelGeoChart: null,
+    dayChart: null,
+    paretoChart: null,
+    showMoreKpis: false,
+    showMoreCharts: false,
+  };
+
+  const els = {
+    tabs: document.querySelectorAll(".ls-tab"),
+    csvInput: document.getElementById("csvFileInput"),
+    sourceTag: document.getElementById("dataSourceTag"),
+    resetBtn: document.getElementById("resetSampleBtn"),
+    mapper: document.getElementById("columnMapper"),
+    mapDate: document.getElementById("mapDate"),
+    mapEntity: document.getElementById("mapEntity"),
+    mapAmount: document.getElementById("mapAmount"),
+    mapStatus: document.getElementById("mapStatus"),
+    runCustomBtn: document.getElementById("runCustomAuditBtn"),
+    dynamicFilterBar: document.getElementById("dynamicFilterBar"),
+    dynamicFilters: document.getElementById("dynamicFilters"),
+    clearSlicersBtn: document.getElementById("clearSlicersBtn"),
+    kpiGrid: document.getElementById("kpiGrid"),
+    moreKpiBar: document.getElementById("moreKpiBar"),
+    toggleMoreKpisBtn: document.getElementById("toggleMoreKpisBtn"),
+    extraKpiGrid: document.getElementById("extraKpiGrid"),
+    trendCanvas: document.getElementById("trendChart"),
+    breakdownCanvas: document.getElementById("breakdownChart"),
+    donutCanvas: document.getElementById("donutChart"),
+    scatterCanvas: document.getElementById("scatterChart"),
+    geoCanvas: document.getElementById("geoChart"),
+    funnelGeoCanvas: document.getElementById("funnelGeoChart"),
+    dayCanvas: document.getElementById("dayChart"),
+    paretoCanvas: document.getElementById("paretoChart"),
+    geoCard: document.getElementById("geoCard"),
+    funnelGeoCard: document.getElementById("funnelGeoCard"),
+    toggleMoreChartsBtn: document.getElementById("toggleMoreChartsBtn"),
+    extraChartsGrid: document.getElementById("extraChartsGrid"),
+    trendTitle: document.getElementById("trendChartTitle"),
+    breakdownTitle: document.getElementById("breakdownChartTitle"),
+    donutTitle: document.getElementById("donutChartTitle"),
+    scatterTitle: document.getElementById("scatterChartTitle"),
+    geoTitle: document.getElementById("geoChartTitle"),
+    funnelGeoTitle: document.getElementById("funnelGeoTitle"),
+    dayTitle: document.getElementById("dayChartTitle"),
+    paretoTitle: document.getElementById("paretoChartTitle"),
+    filterBtns: document.querySelectorAll(".ls-filter-btn[data-sev]"),
+    viewBtns: document.querySelectorAll(".ls-filter-btn[data-view]"),
+    searchInput: document.getElementById("tableSearch"),
+    tableBody: document.getElementById("flaggedTableBody"),
+    tableCountTag: document.getElementById("tableCountTag"),
+    showMoreBtn: document.getElementById("showMoreBtn"),
+    exportBtn: document.getElementById("exportCsvBtn"),
+    copyBtn: document.getElementById("copySummaryBtn"),
+    toast: document.getElementById("actionToast"),
+    starGrid: document.getElementById("starStoryGrid"),
+  };
+
+  function esc(val) {
+    return String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function showToast(msg) {
+    els.toast.textContent = msg;
+    setTimeout(() => {
+      if (els.toast.textContent === msg) els.toast.textContent = "";
+    }, 3200);
+  }
+
+  function getInitialMode() {
+    const param = new URLSearchParams(window.location.search).get("mode");
+    return VALID_MODES.includes(param) ? param : "cloudops";
+  }
+
+  function setMode(mode) {
+    state.mode = VALID_MODES.includes(mode) ? mode : "cloudops";
+    els.tabs.forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.mode === state.mode);
+    });
+    const url = new URL(window.location.href);
+    url.searchParams.set("mode", state.mode);
+    window.history.replaceState({}, "", url.toString());
+    runAndRender();
+  }
+
+  function isDateLike(val) {
+    if (val === null || val === undefined || typeof val === "number" || typeof val === "boolean") {
+      return false;
+    }
+    const s = String(val).trim();
+    if (s.length < 6 || /^\d+$/.test(s)) return false;
+    return !Number.isNaN(Date.parse(s)) && /[-/:T]/.test(s);
+  }
+
+  function isIdColumnName(name) {
+    const low = String(name).toLowerCase();
+    return /(^id$|_id$|^id_|session|user_id|order_id|customer_id|uuid|phone|mobile|zip|pin)/.test(low);
+  }
+
+  function profileColumns(headers, rows) {
+    const sample = rows.slice(0, 60);
+    const dateCols = [];
+    const amountCols = [];
+    const entityCols = [];
+    const statusCols = [];
+    const slicerCols = [];
+
+    headers.forEach((h) => {
+      if (!h || h === "_source_file") return;
+      const low = String(h).toLowerCase();
+      const vals = sample.map((r) => r[h]).filter((v) => v !== null && v !== undefined && v !== "");
+      if (!vals.length) return;
+
+      const dateRatio = vals.filter(isDateLike).length / vals.length;
+      const numRatio = vals.filter((v) => typeof v === "number" && Number.isFinite(v)).length / vals.length;
+      const uniqueCount = new Set(rows.slice(0, 500).map((r) => String(r[h] ?? ""))).size;
+      const idName = isIdColumnName(h);
+
+      if (dateRatio >= 0.6 || /(date|time|timestamp|created|day|month)/.test(low)) {
+        dateCols.push(h);
+        return;
+      }
+
+      if (!idName && numRatio >= 0.7) {
+        if (uniqueCount <= 3 && /(flag|bool|status|active|bounce)/.test(low)) {
+          statusCols.push(h);
+          slicerCols.push(h);
+        } else {
+          amountCols.push(h);
+        }
+        return;
+      }
+
+      if (!idName) {
+        entityCols.push(h);
+        if (uniqueCount <= 15 || /(status|usage|flag|event|stage|tier|bounce|type)/.test(low)) {
+          statusCols.push(h);
+        }
+        if (uniqueCount >= 2 && uniqueCount <= 30) {
+          slicerCols.push(h);
+        }
+      }
+    });
+
+    return {
+      dateCols: dateCols.length ? dateCols : headers,
+      amountCols: amountCols.length ? amountCols : headers,
+      entityCols: entityCols.length ? entityCols : headers,
+      statusCols: statusCols.length ? statusCols : headers,
+      slicerCols: slicerCols.slice(0, 5),
+    };
+  }
+
+  function guessColumn(headers, keywords) {
+    const lower = headers.map((h) => ({ orig: h, low: String(h).toLowerCase() }));
+    for (const kw of keywords) {
+      const hit = lower.find((h) => h.low.includes(kw));
+      if (hit) return hit.orig;
+    }
+    return headers[0] || "";
+  }
+
+  function populateSelect(selectEl, headers, selected, allowNone) {
+    selectEl.innerHTML = allowNone ? '<option value="">(None)</option>' : "";
+    headers.forEach((h) => {
+      const opt = document.createElement("option");
+      opt.value = h;
+      opt.textContent = h;
+      if (h === selected) opt.selected = true;
+      selectEl.appendChild(opt);
+    });
+  }
+
+  function renderDynamicFilters(rawRows) {
+    if (!rawRows || !rawRows.length) {
+      els.dynamicFilterBar.style.display = "none";
+      return;
+    }
+    const headers = Object.keys(rawRows[0]).filter((h) => h !== "_source_file");
+    const profile = profileColumns(headers, rawRows);
+    const cols = profile.slicerCols;
+
+    if (!cols.length) {
+      els.dynamicFilterBar.style.display = "none";
+      return;
+    }
+
+    els.dynamicFilterBar.style.display = "flex";
+    els.dynamicFilters.innerHTML = cols
+      .map((col) => {
+        const freq = new Map();
+        rawRows.forEach((r) => {
+          const v = String(r[col] ?? "").trim();
+          if (v) freq.set(v, (freq.get(v) || 0) + 1);
+        });
+        const vals = Array.from(freq.entries())
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 10)
+          .map(([v]) => v);
+        const cur = state.slicerValues[col] || "";
+        const opts = ['<option value="">All</option>']
+          .concat(
+            vals.map(
+              (v) =>
+                `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(v)}</option>`
+            )
+          )
+          .join("");
+        return `
+          <div class="ls-field">
+            <label>${esc(col)} (Top 10)</label>
+            <select data-slicer-col="${esc(col)}">${opts}</select>
+          </div>`;
+      })
+      .join("");
+
+    els.dynamicFilters.querySelectorAll("select[data-slicer-col]").forEach((sel) => {
+      sel.addEventListener("change", () => {
+        const col = sel.getAttribute("data-slicer-col");
+        if (sel.value) state.slicerValues[col] = sel.value;
+        else delete state.slicerValues[col];
+        runAndRender(true);
+      });
+    });
+  }
+
+  function applyDynamicFilters(rawRows) {
+    const activeEntries = Object.entries(state.slicerValues).filter(([, v]) => v !== "");
+    if (!activeEntries.length) return rawRows;
+    return rawRows.filter((row) =>
+      activeEntries.every(([col, val]) => String(row[col] ?? "").trim() === val)
+    );
+  }
+
+  function normalizeCustomRows(rawRows, mode) {
+    const dateCol = els.mapDate.value;
+    const entityCol = els.mapEntity.value;
+    const amountCol = els.mapAmount.value;
+    const statusCol = els.mapStatus.value;
+
+    return rawRows.map((r) => {
+      const dVal = dateCol ? r[dateCol] : "";
+      const eVal = entityCol ? r[entityCol] : "Unknown";
+      const aVal = amountCol ? r[amountCol] : 0;
+      const sVal = statusCol ? r[statusCol] : "";
+
+      if (mode === "finance") {
+        return {
+          date: dVal,
+          vendor: eVal,
+          item: r.item || eVal,
+          category: r.category || "Uploaded",
+          quantity: r.quantity ?? 1,
+          unit_price: r.unit_price ?? null,
+          total_amount: aVal,
+          usage_status: r.usage_status ?? sVal,
+        };
+      }
+      if (mode === "consumer") {
+        return {
+          timestamp: dVal,
+          app: r.app || "Custom CSV",
+          item: eVal,
+          category: r.category || "Uploaded",
+          quantity: r.quantity ?? 1,
+          unit_price: r.unit_price ?? aVal,
+          total_spend: aVal,
+        };
+      }
+      return {
+        date: dVal,
+        service: eVal,
+        region: r.region || "custom",
+        customer_tier: r.customer_tier || "Standard",
+        backup_status: r.backup_status ?? sVal,
+        rto_mins: r.rto_mins ?? null,
+        cost_usd: aVal,
+        usage_pct: r.usage_pct ?? null,
+        error_code: r.error_code || "",
+        source_ip: r.source_ip || "",
+      };
+    });
+  }
+
+  function getRawDataset() {
+    if (state.rawCustomRows) return state.rawCustomRows;
+    return (window.LEAKSCOPE_SAMPLES && window.LEAKSCOPE_SAMPLES[state.mode]) || [];
+  }
+
+  function getActiveRows() {
+    const raw = applyDynamicFilters(getRawDataset());
+    if (state.rawCustomRows) {
+      return normalizeCustomRows(raw, state.mode);
+    }
+    return raw;
+  }
+
+  function renderKPIs(result) {
+    const rawFiltered = applyDynamicFilters(getRawDataset());
+    const rowCount = rawFiltered.length || 1;
+    const sym = result.currency || "$";
+    const amtCol = state.rawCustomRows
+      ? els.mapAmount.value
+      : result.mode === "finance"
+      ? "total_amount"
+      : result.mode === "consumer"
+      ? "total_spend"
+      : "cost_usd";
+
+    let totalNumeric = 0;
+    let maxVal = 0;
+    rawFiltered.forEach((r) => {
+      const v = Number(r[amtCol]) || 0;
+      totalNumeric += v;
+      if (v > maxVal) maxVal = v;
+    });
+    const avgVal = totalNumeric / rowCount;
+    const anomRate = ((result.flagged.length / rowCount) * 100).toFixed(1) + "%";
+
+    const sixKpis = [
+      ...result.kpis,
+      {
+        label: "Avg Value / Record",
+        value: `${sym}${Math.round(avgVal).toLocaleString("en-US")}`,
+        sub: `Peak single row: ${sym}${Math.round(maxVal).toLocaleString("en-US")}`,
+      },
+      {
+        label: "Flagged Rate %",
+        value: anomRate,
+        sub: `${result.flagged.length} of ${rawFiltered.length} rows`,
+      },
+    ];
+
+    els.kpiGrid.innerHTML = sixKpis
+      .map(
+        (k) => `
+        <article class="ls-kpi ${k.highlight ? "is-alert" : ""}">
+          <div class="ls-kpi-label">${esc(k.label)}</div>
+          <div class="ls-kpi-val">${esc(k.value)}</div>
+          <div class="ls-kpi-sub">${esc(k.sub)}</div>
+        </article>`
+      )
+      .join("");
+
+    // Extra KPIs from remaining numeric columns (for + More KPIs)
+    const keys = rawFiltered[0] ? Object.keys(rawFiltered[0]).filter((k) => k !== "_source_file") : [];
+    const extraCols = keys.filter((k) => {
+      if (k === amtCol || isIdColumnName(k)) return false;
+      const sampleVals = rawFiltered.slice(0, 30).map((r) => r[k]).filter((v) => v !== null && v !== undefined && v !== "");
+      return sampleVals.length && sampleVals.every((v) => typeof v === "number" && Number.isFinite(v));
+    });
+
+    if (extraCols.length) {
+      els.moreKpiBar.style.display = "block";
+      els.extraKpiGrid.innerHTML = extraCols
+        .slice(0, 6)
+        .map((col) => {
+          const sum = rawFiltered.reduce((acc, r) => acc + (Number(r[col]) || 0), 0);
+          const avg = sum / rowCount;
+          return `
+            <article class="ls-kpi">
+              <div class="ls-kpi-label">Total ${esc(col)}</div>
+              <div class="ls-kpi-val">${Math.round(sum).toLocaleString("en-US")}</div>
+              <div class="ls-kpi-sub">Avg: ${avg.toFixed(2)} per row</div>
+            </article>`;
+        })
+        .join("");
+    } else {
+      els.moreKpiBar.style.display = "none";
+      els.extraKpiGrid.style.display = "none";
+    }
+  }
+
+  function renderCharts(result) {
+    els.trendTitle.textContent = `${result.metricLabel} Trend`;
+    els.breakdownTitle.textContent = result.breakdownTitle;
+
+    if (state.trendChart) state.trendChart.destroy();
+    if (state.breakdownChart) state.breakdownChart.destroy();
+    if (state.donutChart) state.donutChart.destroy();
+    if (state.scatterChart) state.scatterChart.destroy();
+    if (state.geoChart) state.geoChart.destroy();
+    if (state.funnelGeoChart) state.funnelGeoChart.destroy();
+    if (state.dayChart) state.dayChart.destroy();
+    if (state.paretoChart) state.paretoChart.destroy();
+
+    const labels = result.timeSeries.map((p) => p.date);
+    const values = result.timeSeries.map((p) => p.value);
+    const pointColors = result.timeSeries.map((p) =>
+      p.hasAnomaly ? "#a03f20" : "#2f5d50"
+    );
+    const pointRadii = result.timeSeries.map((p) => (p.hasAnomaly ? 6 : 2.5));
+
+    state.trendChart = new Chart(els.trendCanvas, {
+      type: "line",
+      data: {
+        labels,
+        datasets: [
+          {
+            label: result.metricLabel,
+            data: values,
+            borderColor: "#26231c",
+            backgroundColor: "rgba(38, 35, 28, 0.08)",
+            borderWidth: 2,
+            tension: 0.25,
+            fill: true,
+            pointBackgroundColor: pointColors,
+            pointBorderColor: pointColors,
+            pointRadius: pointRadii,
+            pointHoverRadius: 7,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { maxTicksLimit: 8, color: "#5c564a" }, grid: { display: false } },
+          y: { ticks: { color: "#5c564a" }, grid: { color: "rgba(38,35,28,0.08)" } },
+        },
+      },
+    });
+
+    const isHorizontal = result.mode !== "consumer";
+    const bdLabels = result.breakdown.map((b) => b.label);
+    const bdValues = result.breakdown.map((b) => b.value);
+
+    state.breakdownChart = new Chart(els.breakdownCanvas, {
+      type: "bar",
+      data: {
+        labels: bdLabels,
+        datasets: [
+          {
+            label: result.breakdownTitle,
+            data: bdValues,
+            backgroundColor: isHorizontal ? "#c4532e" : "#2f5d50",
+            borderRadius: 5,
+          },
+        ],
+      },
+      options: {
+        indexAxis: isHorizontal ? "y" : "x",
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: "#5c564a" }, grid: { color: "rgba(38,35,28,0.08)" } },
+          y: { ticks: { color: "#5c564a" }, grid: { display: false } },
+        },
+      },
+    });
+
+    // 3. Donut Share Chart (Top Entities / Breakdown Share)
+    const palette = ["#a03f20", "#2f5d50", "#c97a3e", "#5b7c99", "#7b6d8d", "#4a4439", "#b88b4a"];
+    els.donutTitle.textContent = `Share Breakdown · ${result.breakdownTitle}`;
+    state.donutChart = new Chart(els.donutCanvas, {
+      type: "doughnut",
+      data: {
+        labels: bdLabels.slice(0, 7),
+        datasets: [
+          {
+            data: bdValues.slice(0, 7),
+            backgroundColor: palette,
+            borderColor: "#fbf9f4",
+            borderWidth: 2,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: "60%",
+        plugins: {
+          legend: {
+            position: "right",
+            labels: { color: "#26231c", boxWidth: 12, font: { size: 11 } },
+          },
+        },
+      },
+    });
+
+    // 4. Outlier & Anomaly Scatter Chart
+    const filteredRaw = applyDynamicFilters(getRawDataset());
+    const amtCol = state.rawCustomRows
+      ? els.mapAmount.value
+      : result.mode === "finance"
+      ? "total_amount"
+      : result.mode === "consumer"
+      ? "total_spend"
+      : "cost_usd";
+    const flaggedSet = new Set((result.flagged || []).map((f) => `${f.date}|${f.entity}`));
+    const normalPts = [];
+    const alertPts = [];
+    filteredRaw.slice(0, 400).forEach((r, idx) => {
+      const y = Number(r[amtCol]) || 0;
+      const dStr = String(
+        r[state.rawCustomRows ? els.mapDate.value : result.mode === "consumer" ? "timestamp" : "date"] || ""
+      ).slice(0, 10);
+      const ent = String(
+        r[
+          state.rawCustomRows
+            ? els.mapEntity.value
+            : result.mode === "finance"
+            ? "vendor"
+            : result.mode === "consumer"
+            ? "item"
+            : "service"
+        ] || "Unknown"
+      );
+      if (flaggedSet.has(`${dStr}|${ent}`)) {
+        alertPts.push({ x: idx + 1, y });
+      } else {
+        normalPts.push({ x: idx + 1, y });
+      }
+    });
+
+    els.scatterTitle.textContent = `Outlier Scatter (${amtCol || "Metric"})`;
+    state.scatterChart = new Chart(els.scatterCanvas, {
+      type: "scatter",
+      data: {
+        datasets: [
+          {
+            label: "Normal",
+            data: normalPts,
+            backgroundColor: "rgba(47, 93, 80, 0.55)",
+            pointRadius: 4,
+          },
+          {
+            label: "Flagged",
+            data: alertPts,
+            backgroundColor: "#a03f20",
+            pointRadius: 6,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { labels: { color: "#26231c", boxWidth: 10, font: { size: 11 } } },
+        },
+        scales: {
+          x: { title: { display: true, text: "Row Sequence", color: "#5c564a" }, ticks: { color: "#5c564a" }, grid: { display: false } },
+          y: { ticks: { color: "#5c564a" }, grid: { color: "rgba(38,35,28,0.08)" } },
+        },
+      },
+    });
+
+    // 5. Geo / Segment Breakdown Chart
+    const rawSample = filteredRaw[0] || {};
+    const rawKeys = Object.keys(rawSample).filter((k) => k !== "_source_file");
+    const geoCol =
+      rawKeys.find((k) => /(region|country|city|state|location|branch)/i.test(k)) ||
+      rawKeys.find((k) => /(channel|device|app|category|tier)/i.test(k));
+
+    if (geoCol && filteredRaw.length) {
+      els.geoCard.style.display = "block";
+      const gMap = new Map();
+      filteredRaw.forEach((r) => {
+        const key = String(r[geoCol] || "Unknown").trim();
+        gMap.set(key, (gMap.get(key) || 0) + (Number(r[amtCol]) || 1));
+      });
+      const gSorted = Array.from(gMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 10);
+      els.geoTitle.textContent = `Geo / Segment Breakdown (${geoCol})`;
+      state.geoChart = new Chart(els.geoCanvas, {
+        type: "bar",
+        data: {
+          labels: gSorted.map(([k]) => k),
+          datasets: [{ data: gSorted.map(([, v]) => Math.round(v)), backgroundColor: "#5b7c99", borderRadius: 5 }],
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: "#5c564a" }, grid: { color: "rgba(38,35,28,0.08)" } },
+            y: { ticks: { color: "#5c564a" }, grid: { display: false } },
+          },
+        },
+      });
+    } else {
+      els.geoCard.style.display = "none";
+    }
+
+    // 6. Stage Funnel / Severity Breakdown Chart
+    const funnelCol = rawKeys.find((k) => /(event|stage|funnel|step)/i.test(k));
+    els.funnelGeoCard.style.display = "block";
+    if (funnelCol && filteredRaw.length) {
+      const fMap = new Map();
+      filteredRaw.forEach((r) => {
+        const key = String(r[funnelCol] || "Unknown").trim();
+        fMap.set(key, (fMap.get(key) || 0) + 1);
+      });
+      const fSorted = Array.from(fMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
+      els.funnelGeoTitle.textContent = `Stage Funnel (${funnelCol} · Count)`;
+      state.funnelGeoChart = new Chart(els.funnelGeoCanvas, {
+        type: "bar",
+        data: {
+          labels: fSorted.map(([k]) => k),
+          datasets: [{ data: fSorted.map(([, v]) => v), backgroundColor: "#2f5d50", borderRadius: 5 }],
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: "#5c564a" }, grid: { color: "rgba(38,35,28,0.08)" } },
+            y: { ticks: { color: "#5c564a" }, grid: { display: false } },
+          },
+        },
+      });
+    } else {
+      const highCnt = (result.flagged || []).filter((f) => f.severity === "HIGH").length;
+      const medCnt = (result.flagged || []).filter((f) => f.severity === "MEDIUM").length;
+      const normCnt = Math.max(0, filteredRaw.length - highCnt - medCnt);
+      els.funnelGeoTitle.textContent = "Audit Funnel (Total -> Flagged -> High Risk)";
+      state.funnelGeoChart = new Chart(els.funnelGeoCanvas, {
+        type: "bar",
+        data: {
+          labels: ["Total Audited", "Normal / Clean", "MEDIUM Flags", "HIGH Risk Flags"],
+          datasets: [
+            {
+              data: [filteredRaw.length, normCnt, medCnt, highCnt],
+              backgroundColor: ["#26231c", "#2f5d50", "#c97a3e", "#a03f20"],
+              borderRadius: 5,
+            },
+          ],
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: "#5c564a" }, grid: { color: "rgba(38,35,28,0.08)" } },
+            y: { ticks: { color: "#5c564a" }, grid: { display: false } },
+          },
+        },
+      });
+    }
+
+    // 7 & 8. Bonus Charts (Day-of-Week Activity + Top Entities Volume)
+    const dateColKey = state.rawCustomRows
+      ? els.mapDate.value
+      : result.mode === "consumer"
+      ? "timestamp"
+      : "date";
+    const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const dayTotals = [0, 0, 0, 0, 0, 0, 0];
+    filteredRaw.forEach((r) => {
+      const d = new Date(String(r[dateColKey] || "").replace(" ", "T"));
+      if (!Number.isNaN(d.getTime())) {
+        dayTotals[d.getDay()] += Number(r[amtCol]) || 1;
+      }
+    });
+    state.dayChart = new Chart(els.dayCanvas, {
+      type: "bar",
+      data: {
+        labels: dayNames,
+        datasets: [{ data: dayTotals.map((v) => Math.round(v)), backgroundColor: "#7b6d8d", borderRadius: 5 }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: "#5c564a" }, grid: { display: false } },
+          y: { ticks: { color: "#5c564a" }, grid: { color: "rgba(38,35,28,0.08)" } },
+        },
+      },
+    });
+
+    const entColKey = state.rawCustomRows
+      ? els.mapEntity.value
+      : result.mode === "finance"
+      ? "vendor"
+      : result.mode === "consumer"
+      ? "item"
+      : "service";
+    const pMap = new Map();
+    filteredRaw.forEach((r) => {
+      const k = String(r[entColKey] || "Unknown").trim();
+      pMap.set(k, (pMap.get(k) || 0) + (Number(r[amtCol]) || 1));
+    });
+    const pSorted = Array.from(pMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    els.paretoTitle.textContent = `Top Entities by Volume (${entColKey})`;
+    state.paretoChart = new Chart(els.paretoCanvas, {
+      type: "bar",
+      data: {
+        labels: pSorted.map(([k]) => k),
+        datasets: [{ data: pSorted.map(([, v]) => Math.round(v)), backgroundColor: "#b88b4a", borderRadius: 5 }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: "#5c564a" }, grid: { display: false } },
+          y: { ticks: { color: "#5c564a" }, grid: { color: "rgba(38,35,28,0.08)" } },
+        },
+      },
+    });
+  }
+
+  function extractMetricValue(row) {
+    const cleaned = String(row.metricDisplay || "").replace(/,/g, "");
+    const m = cleaned.match(/-?\d+(\.\d+)?/);
+    if (m) return Number(m[0]);
+    return Number(row.savings) || 0;
+  }
+
+  function renderTable() {
+    const flagged = (state.lastResult && state.lastResult.flagged) || [];
+    const q = state.searchQuery.trim().toLowerCase();
+
+    const filtered = flagged.filter((row) => {
+      if (state.severityFilter !== "ALL" && row.severity !== state.severityFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        row.entity.toLowerCase().includes(q) ||
+        row.reason.toLowerCase().includes(q) ||
+        row.action.toLowerCase().includes(q) ||
+        row.date.toLowerCase().includes(q)
+      );
+    });
+
+    if (!filtered.length) {
+      els.tableBody.innerHTML = `<tr><td colspan="6" class="ls-mono" style="color:var(--ink-2);padding:18px 8px;">No matching leaks or anomalies found.</td></tr>`;
+      els.tableCountTag.textContent = "0 rows";
+      els.showMoreBtn.style.display = "none";
+      return;
+    }
+
+    let displayRows = filtered;
+    if (state.tableView === "top10") {
+      displayRows = [...filtered]
+        .sort((a, b) => extractMetricValue(b) - extractMetricValue(a))
+        .slice(0, 10);
+      els.showMoreBtn.style.display = "none";
+      els.tableCountTag.textContent = `Top ${displayRows.length} highest-value rows (out of ${filtered.length})`;
+    } else if (state.tableView === "bottom10") {
+      displayRows = [...filtered]
+        .sort((a, b) => extractMetricValue(a) - extractMetricValue(b))
+        .slice(0, 10);
+      els.showMoreBtn.style.display = "none";
+      els.tableCountTag.textContent = `Bottom ${displayRows.length} lowest-value rows (out of ${filtered.length})`;
+    } else if (state.tableView === "random20") {
+      if (!state.randomSeedRows) {
+        const pool = [...filtered];
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        state.randomSeedRows = pool.slice(0, 20);
+      }
+      displayRows = state.randomSeedRows;
+      els.showMoreBtn.style.display = "none";
+      els.tableCountTag.textContent = `Random ${displayRows.length} sample rows (out of ${filtered.length})`;
+    } else {
+      displayRows = filtered.slice(0, state.visibleLimit);
+      const hasMore = state.visibleLimit < filtered.length;
+      els.showMoreBtn.style.display = hasMore ? "inline-block" : "none";
+      els.tableCountTag.textContent = `Showing ${displayRows.length} of ${filtered.length} rows (CSV sequence)`;
+    }
+
+    const sym = state.lastResult.currency || "$";
+    els.tableBody.innerHTML = displayRows
+      .map((row) => {
+        const badgeClass =
+          row.severity === "HIGH" ? "ls-badge-high" : "ls-badge-medium";
+        const savText =
+          row.savings > 0
+            ? `${sym}${Math.round(row.savings).toLocaleString("en-US")} · `
+            : "";
+        return `
+          <tr>
+            <td class="ls-mono">${esc(row.date)}</td>
+            <td><strong>${esc(row.entity)}</strong></td>
+            <td class="ls-mono">${esc(row.metricDisplay)}</td>
+            <td><span class="ls-badge ${badgeClass}">${esc(row.severity)}</span></td>
+            <td>${esc(row.reason)}</td>
+            <td><span class="ls-mono" style="color:var(--pine);">${esc(savText)}</span>${esc(row.action)}</td>
+          </tr>`;
+      })
+      .join("");
+  }
+
+  function renderStar(star) {
+    if (!star) return "";
+    const parts = [
+      ["Situation", star.situation],
+      ["Task", star.task],
+      ["Action", star.action],
+      ["Result", star.result],
+    ];
+    els.starGrid.innerHTML = parts
+      .map(
+        ([title, text]) => `
+        <div class="ls-star-item">
+          <h4>${esc(title)}</h4>
+          <p>${esc(text)}</p>
+        </div>`
+      )
+      .join("");
+  }
+
+  function runAndRender(skipFilterRebuild) {
+    if (!skipFilterRebuild) {
+      state.slicerValues = {};
+      renderDynamicFilters(getRawDataset());
+    }
+    const rows = getActiveRows();
+    const result = window.LeakScopeEngine.runAudit(state.mode, rows);
+    state.lastResult = result;
+    renderKPIs(result);
+    renderCharts(result);
+    renderTable();
+    renderStar(result.starStory);
+  }
+
+  if (els.toggleMoreKpisBtn) {
+    els.toggleMoreKpisBtn.addEventListener("click", () => {
+      state.showMoreKpis = !state.showMoreKpis;
+      els.extraKpiGrid.style.display = state.showMoreKpis ? "grid" : "none";
+      els.toggleMoreKpisBtn.textContent = state.showMoreKpis ? "− Hide Extra KPIs" : "+ More KPIs";
+    });
+  }
+
+  if (els.toggleMoreChartsBtn) {
+    els.toggleMoreChartsBtn.addEventListener("click", () => {
+      state.showMoreCharts = !state.showMoreCharts;
+      els.extraChartsGrid.style.display = state.showMoreCharts ? "grid" : "none";
+      els.toggleMoreChartsBtn.textContent = state.showMoreCharts ? "− Hide Extra Charts" : "+ More Charts (2)";
+    });
+  }
+
+  /* Event Bindings */
+  els.tabs.forEach((btn) => {
+    btn.addEventListener("click", () => setMode(btn.dataset.mode));
+  });
+
+  els.csvInput.addEventListener("change", async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+
+    const parseFile = (file) =>
+      new Promise((resolve) => {
+        Papa.parse(file, {
+          header: true,
+          dynamicTyping: true,
+          skipEmptyLines: true,
+          complete: (res) => {
+            const rows = (res.data || []).map((r) => ({ ...r, _source_file: file.name }));
+            const fields = res.meta.fields || (rows[0] ? Object.keys(rows[0]) : []);
+            resolve({ rows, fields, ok: rows.length > 0 });
+          },
+          error: () => resolve({ rows: [], fields: [], ok: false }),
+        });
+      });
+
+    const results = await Promise.all(files.map(parseFile));
+    const mergedRows = results.flatMap((r) => r.rows);
+    if (!mergedRows.length) {
+      showToast("Uploaded CSV file(s) appear empty or invalid.");
+      return;
+    }
+
+    const headerSet = new Set();
+    results.forEach((r) =>
+      r.fields.forEach((f) => {
+        if (f && f !== "_source_file") headerSet.add(f);
+      })
+    );
+    const headers = Array.from(headerSet);
+
+    state.rawCustomRows = mergedRows;
+    state.customHeaders = headers;
+    state.customFileName =
+      files.length === 1 ? files[0].name : `${files.length} CSV files`;
+
+    const profile = profileColumns(headers, mergedRows);
+
+    populateSelect(
+      els.mapDate,
+      profile.dateCols,
+      guessColumn(profile.dateCols, ["date", "time", "timestamp", "created"]),
+      false
+    );
+    populateSelect(
+      els.mapEntity,
+      profile.entityCols,
+      guessColumn(profile.entityCols, ["product", "category", "service", "vendor", "item", "merchant", "channel", "app"]),
+      false
+    );
+    populateSelect(
+      els.mapAmount,
+      profile.amountCols,
+      guessColumn(profile.amountCols, ["revenue", "sales", "cost", "amount", "spend", "price", "total", "profit", "value"]),
+      false
+    );
+    populateSelect(
+      els.mapStatus,
+      profile.statusCols,
+      guessColumn(profile.statusCols, ["status", "usage", "bounce", "flag", "event", "rto", "qty"]),
+      true
+    );
+
+    els.mapper.classList.add("is-open");
+    els.resetBtn.style.display = "inline-block";
+    els.sourceTag.textContent = `Source: ${state.customFileName} (${mergedRows.length} rows)`;
+    runAndRender();
+    showToast(`Loaded ${files.length} file(s) · ${mergedRows.length} rows`);
+  });
+
+  if (els.clearSlicersBtn) {
+    els.clearSlicersBtn.addEventListener("click", () => {
+      state.slicerValues = {};
+      renderDynamicFilters(getRawDataset());
+      runAndRender(true);
+      showToast("All slicers cleared.");
+    });
+  }
+
+  els.runCustomBtn.addEventListener("click", () => {
+    runAndRender();
+    showToast("Custom CSV audit updated.");
+  });
+
+  els.resetBtn.addEventListener("click", () => {
+    state.rawCustomRows = null;
+    state.customHeaders = [];
+    state.customFileName = "";
+    els.csvInput.value = "";
+    els.mapper.classList.remove("is-open");
+    els.resetBtn.style.display = "none";
+    els.sourceTag.textContent = "Source: Built-in Sample Dataset";
+    runAndRender();
+    showToast("Reset to built-in sample dataset.");
+  });
+
+  els.filterBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.severityFilter = btn.dataset.sev;
+      state.visibleLimit = 20;
+      state.randomSeedRows = null;
+      els.filterBtns.forEach((b) =>
+        b.classList.toggle("is-active", b.dataset.sev === state.severityFilter)
+      );
+      renderTable();
+    });
+  });
+
+  els.viewBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.tableView = btn.dataset.view;
+      state.visibleLimit = 20;
+      state.randomSeedRows = null;
+      els.viewBtns.forEach((b) =>
+        b.classList.toggle("is-active", b.dataset.view === state.tableView)
+      );
+      renderTable();
+    });
+  });
+
+  if (els.showMoreBtn) {
+    els.showMoreBtn.addEventListener("click", () => {
+      state.visibleLimit += 20;
+      renderTable();
+    });
+  }
+
+  els.searchInput.addEventListener("input", (e) => {
+    state.searchQuery = e.target.value || "";
+    state.visibleLimit = 20;
+    state.randomSeedRows = null;
+    renderTable();
+  });
+
+  els.exportBtn.addEventListener("click", () => {
+    const flagged = (state.lastResult && state.lastResult.flagged) || [];
+    if (!flagged.length) {
+      showToast("No flagged rows to export.");
+      return;
+    }
+    const exportRows = flagged.map((f) => ({
+      Date: f.date,
+      Entity: f.entity,
+      Metric: f.metricDisplay,
+      Severity: f.severity,
+      Leak_Reason: f.reason,
+      Est_Savings: f.savings,
+      Recommended_Action: f.action,
+    }));
+    const csv = Papa.unparse(exportRows);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `leakscope-audit-${state.mode}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${flagged.length} flagged rows.`);
+  });
+
+  els.copyBtn.addEventListener("click", async () => {
+    const text = state.lastResult && state.lastResult.summaryText;
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast("Executive summary copied to clipboard.");
+    } catch {
+      showToast("Clipboard blocked — select & copy manually.");
+    }
+  });
+
+  // Boot
+  setMode(getInitialMode());
+})();
