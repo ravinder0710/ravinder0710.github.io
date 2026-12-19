@@ -42,6 +42,7 @@
 
   const els = {
     tabs: document.querySelectorAll(".ls-tab"),
+    samplePresetSel: document.getElementById("samplePresetSel"),
     csvInput: document.getElementById("csvFileInput"),
     sourceTag: document.getElementById("dataSourceTag"),
     factPickerWrap: document.getElementById("factPickerWrap"),
@@ -210,6 +211,9 @@
     els.tabs.forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.mode === state.mode);
     });
+    if (els.samplePresetSel) {
+      els.samplePresetSel.value = state.mode;
+    }
     const url = new URL(window.location.href);
     url.searchParams.set("mode", state.mode);
     window.history.replaceState({}, "", url.toString());
@@ -1918,6 +1922,12 @@
   els.tabs.forEach((btn) => {
     btn.addEventListener("click", () => setMode(btn.dataset.mode));
   });
+
+  if (els.samplePresetSel) {
+    els.samplePresetSel.addEventListener("change", (e) => {
+      setMode(e.target.value);
+    });
+  }
 
   function pickBestFactIndex(tables) {
     let bestIdx = 0;

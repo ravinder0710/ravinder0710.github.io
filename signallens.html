@@ -495,18 +495,19 @@
       </div>
     </header>
 
-    <!-- Mode Switcher Tabs -->
-    <nav class="ls-tabs" aria-label="Audit Modes">
-      <button class="ls-tab is-active" data-mode="cloudops">1. Operations &amp; Cost Audit</button>
-      <button class="ls-tab" data-mode="finance">2. Vendor &amp; Invoice Audit</button>
-      <button class="ls-tab" data-mode="consumer">3. Retail &amp; Personal Spend</button>
-    </nav>
-
-    <!-- Custom CSV Upload & Auto-Column Mapper -->
+    <!-- Sample Preset Switcher + CSV Upload & Studio Tools -->
     <section class="ls-upload-bar" aria-label="CSV Upload and Mapper">
       <div class="ls-upload-left">
         <label class="ls-file-label" for="csvFileInput">Upload .CSV File(s)</label>
         <input class="ls-file-input" id="csvFileInput" type="file" accept=".csv,text/csv" multiple />
+        <span style="display:inline-flex;align-items:center;gap:6px;">
+          <label for="samplePresetSel" class="ls-mono" style="font-size:11px;color:var(--ink-2);">Sample:</label>
+          <select id="samplePresetSel" class="ls-mini-sel" style="padding:5px 8px;font-size:12px;">
+            <option value="cloudops">Operations &amp; Cost</option>
+            <option value="finance">Vendor &amp; Invoice</option>
+            <option value="consumer">Retail &amp; Personal</option>
+          </select>
+        </span>
         <span id="factPickerWrap" style="display:none;align-items:center;gap:6px;">
           <label for="factTableSelect" class="ls-mono" style="font-size:11px;color:var(--ink-2);">Fact Table:</label>
           <select id="factTableSelect" style="padding:5px 8px;border-radius:6px;border:1px solid var(--hair-strong);background:var(--paper);font-family:var(--mono);font-size:12px;"></select>
@@ -1011,6 +1012,6 @@
 
   <script src="js/leakscope-samples.js?v=9"></script>
   <script src="js/leakscope-engine.js?v=9"></script>
-  <script src="js/leakscope-ui.js?v=15"></script>
+  <script src="js/leakscope-ui.js?v=16"></script>
 </body>
 </html>
