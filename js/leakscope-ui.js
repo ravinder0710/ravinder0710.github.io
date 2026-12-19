@@ -237,9 +237,19 @@
   }
 
   function parseSmartDate(val) {
-    if (!val) return null;
+    if (val === null || val === undefined || val === "") return null;
     const s = String(val).trim();
     if (!s) return null;
+    // Handle YYYYMMDD integer/string keys (e.g. DateKey = 20250615)
+    const ymd8 = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+    if (ymd8) {
+      const yr = Number(ymd8[1]);
+      const mon = Number(ymd8[2]);
+      const day = Number(ymd8[3]);
+      if (yr >= 1900 && yr <= 2100 && mon >= 1 && mon <= 12 && day >= 1 && day <= 31) {
+        return new Date(yr, mon - 1, day);
+      }
+    }
     // Handle DD-MM-YYYY or DD/MM/YYYY
     const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:\s+(.*))?$/);
     if (dmy) {
@@ -1294,6 +1304,19 @@
         dayCounts[d.getDay()] += dayMetric === "sum" ? (toNumeric(r[amtCol]) || 0) : 1;
       }
     });
+    if (dayCounts.every((v) => v === 0) && filteredRaw.length) {
+      const fallbackDateKey = Object.keys(filteredRaw[0]).find(
+        (k) => k !== dateColKey && k !== "_source_file" && parseSmartDate(filteredRaw[0][k]) !== null
+      );
+      if (fallbackDateKey) {
+        filteredRaw.forEach((r) => {
+          const d = parseSmartDate(r[fallbackDateKey]);
+          if (d) {
+            dayCounts[d.getDay()] += dayMetric === "sum" ? (toNumeric(r[amtCol]) || 0) : 1;
+          }
+        });
+      }
+    }
     els.dayTitle.textContent =
       dayMetric === "sum"
         ? `Weekly ${prettyLabel(amtCol)} by Day (${sym})`
