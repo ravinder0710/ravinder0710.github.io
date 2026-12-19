@@ -42,6 +42,7 @@
     mapEntity: document.getElementById("mapEntity"),
     mapAmount: document.getElementById("mapAmount"),
     mapStatus: document.getElementById("mapStatus"),
+    mapCurrency: document.getElementById("mapCurrency"),
     runCustomBtn: document.getElementById("runCustomAuditBtn"),
     dynamicFilterBar: document.getElementById("dynamicFilterBar"),
     dynamicFilters: document.getElementById("dynamicFilters"),
@@ -915,13 +916,89 @@
       .join("");
   }
 
+  function detectCurrency(rawRows, amountCol, mode) {
+    const manual = els.mapCurrency && els.mapCurrency.value;
+    if (manual && manual !== "AUTO") return manual;
+    if (!rawRows || !rawRows.length) return mode === "consumer" ? "₹" : "$";
+
+    const sample = rawRows.slice(0, 40);
+    const keys = Object.keys(sample[0] || {});
+    const currCol = keys.find((k) => /^(currency|curr|ccy)$/i.test(k));
+    if (currCol) {
+      const cVal = String(sample.find((r) => r[currCol])?.[currCol] || "").toUpperCase();
+      if (cVal.includes("INR") || cVal.includes("RS") || cVal.includes("₹")) return "₹";
+      if (cVal.includes("MYR") || cVal.includes("RM")) return "RM";
+      if (cVal.includes("EUR") || cVal.includes("€")) return "€";
+      if (cVal.includes("GBP") || cVal.includes("£")) return "£";
+      if (cVal.includes("USD") || cVal.includes("$")) return "$";
+    }
+
+    const colLow = String(amountCol || "").toLowerCase();
+    if (/(inr|rs|rupee|₹)/.test(colLow)) return "₹";
+    if (/(myr|_rm$|rm_)/.test(colLow)) return "RM";
+    if (/(eur|€)/.test(colLow)) return "€";
+    if (/(gbp|£)/.test(colLow)) return "£";
+    if (/(usd|\$)/.test(colLow)) return "$";
+
+    if (amountCol) {
+      for (const r of sample) {
+        const s = String(r[amountCol] ?? "");
+        if (s.includes("₹") || /\b(inr|rs\.?)\b/i.test(s)) return "₹";
+        if (s.includes("€")) return "€";
+        if (s.includes("£")) return "£";
+        if (/\bRM\b/i.test(s)) return "RM";
+        if (s.includes("$")) return "$";
+      }
+    }
+
+    const geoCol = keys.find((k) => /(region|country|city|state|location)/i.test(k));
+    if (geoCol) {
+      const hasIndia = sample.some((r) =>
+        /(india|delhi|mumbai|bengaluru|bangalore|jaipur|hyderabad|pune|chennai|alwar|gurgaon|gurugram|noida)/i.test(
+          String(r[geoCol] || "")
+        )
+      );
+      if (hasIndia) return "₹";
+    }
+
+    return mode === "consumer" ? "₹" : "$";
+  }
+
+  function applyCurrencyToResult(result, sym) {
+    if (!result || result.currency === sym) return;
+    const oldSym = result.currency || "$";
+    result.currency = sym;
+    if (result.metricLabel) {
+      result.metricLabel = result.metricLabel.replace(`(${oldSym})`, `(${sym})`);
+    }
+    (result.kpis || []).forEach((k) => {
+      if (typeof k.value === "string" && k.value.startsWith(oldSym)) {
+        k.value = sym + k.value.slice(oldSym.length);
+      }
+    });
+    (result.flagged || []).forEach((f) => {
+      if (typeof f.metricDisplay === "string" && f.metricDisplay.startsWith(oldSym)) {
+        f.metricDisplay = sym + f.metricDisplay.slice(oldSym.length);
+      }
+    });
+  }
+
   function runAndRender(skipFilterRebuild) {
     if (!skipFilterRebuild) {
       state.slicerValues = {};
       renderDynamicFilters(getRawDataset());
     }
-    const rows = getActiveRows();
+    const rawFiltered = applyDynamicFilters(getRawDataset());
+    const rows = state.rawCustomRows
+      ? normalizeCustomRows(rawFiltered, state.mode)
+      : rawFiltered;
     const result = window.LeakScopeEngine.runAudit(state.mode, rows);
+    const activeCurrency = detectCurrency(
+      rawFiltered,
+      state.rawCustomRows ? els.mapAmount.value : "",
+      state.mode
+    );
+    applyCurrencyToResult(result, activeCurrency);
     state.lastResult = result;
     renderKPIs(result);
     renderCharts(result);
