@@ -606,8 +606,28 @@
   }
 
   function renderCharts(result) {
-    els.trendTitle.textContent = `${result.metricLabel} Trend`;
-    els.breakdownTitle.textContent = result.breakdownTitle;
+    const sym = result.currency || "$";
+    const filteredRaw = applyDynamicFilters(getRawDataset());
+    const amtCol = state.rawCustomRows
+      ? els.mapAmount.value
+      : result.mode === "finance"
+      ? "total_amount"
+      : result.mode === "consumer"
+      ? "total_spend"
+      : "cost_usd";
+    const entCol = state.rawCustomRows
+      ? els.mapEntity.value
+      : result.mode === "finance"
+      ? "vendor"
+      : result.mode === "consumer"
+      ? "item"
+      : "service";
+
+    els.trendTitle.textContent = `${prettyLabel(amtCol)} Trend Over Time (${sym})`;
+    els.breakdownTitle.textContent =
+      result.mode === "consumer"
+        ? `Spend by Day of Week (${sym})`
+        : `Top ${prettyLabel(entCol)} Exceptions & Variance (${sym})`;
 
     if (state.trendChart) state.trendChart.destroy();
     if (state.breakdownChart) state.breakdownChart.destroy();
@@ -694,18 +714,10 @@
 
     // 3. Donut Share Chart (Category / Entity Share — never duplicates breakdownChart)
     const palette = ["#a03f20", "#2f5d50", "#c97a3e", "#5b7c99", "#7b6d8d", "#4a4439", "#b88b4a"];
-    const filteredRaw = applyDynamicFilters(getRawDataset());
-    const amtCol = state.rawCustomRows
-      ? els.mapAmount.value
-      : result.mode === "finance"
-      ? "total_amount"
-      : result.mode === "consumer"
-      ? "total_spend"
-      : "cost_usd";
     const rawKeysAll = filteredRaw[0] ? Object.keys(filteredRaw[0]).filter((k) => k !== "_source_file") : [];
     const catCol =
-      rawKeysAll.find((k) => /^(category|product_category|department|tier)$/i.test(k)) ||
-      (state.rawCustomRows ? els.mapEntity.value : result.mode === "finance" ? "vendor" : result.mode === "consumer" ? "item" : "service");
+      rawKeysAll.find((k) => /^(category|product_category|department|tier|grade|purpose|sub_grade)$/i.test(k)) ||
+      entCol;
 
     const catMap = new Map();
     filteredRaw.forEach((r) => {
@@ -714,7 +726,7 @@
     });
     const catSorted = Array.from(catMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 7);
 
-    els.donutTitle.textContent = `Share Breakdown · ${prettyLabel(catCol)}`;
+    els.donutTitle.textContent = `${prettyLabel(catCol)} Share (% of ${prettyLabel(amtCol)})`;
     state.donutChart = new Chart(els.donutCanvas, {
       type: "doughnut",
       data: {
@@ -771,7 +783,7 @@
       }
     });
 
-    els.scatterTitle.textContent = `Outlier Scatter · ${prettyLabel(amtCol || "Amount")}`;
+    els.scatterTitle.textContent = `${prettyLabel(amtCol || "Amount")} Distribution & Outliers (${sym})`;
     state.scatterChart = new Chart(els.scatterCanvas, {
       type: "scatter",
       data: {
@@ -826,9 +838,7 @@
         gMap.set(key, (gMap.get(key) || 0) + (toNumeric(r[amtCol]) || 1));
       });
       const gSorted = Array.from(gMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 10);
-      els.geoTitle.textContent = isTrueGeo
-        ? `Geo Breakdown · ${prettyLabel(geoCol)}`
-        : `Channel / Platform Breakdown · ${prettyLabel(geoCol)}`;
+      els.geoTitle.textContent = `${prettyLabel(geoCol)} Performance (${prettyLabel(amtCol)})`;
       state.geoChart = new Chart(els.geoCanvas, {
         type: "bar",
         data: {
@@ -860,7 +870,7 @@
         fMap.set(key, (fMap.get(key) || 0) + 1);
       });
       const fSorted = Array.from(fMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
-      els.funnelGeoTitle.textContent = `Stage Funnel (${funnelCol} · Count)`;
+      els.funnelGeoTitle.textContent = `${prettyLabel(funnelCol)} Conversion Funnel (Count)`;
       state.funnelGeoChart = new Chart(els.funnelGeoCanvas, {
         type: "bar",
         data: {
@@ -881,7 +891,7 @@
     } else {
       const highCnt = (result.flagged || []).filter((f) => f.severity === "HIGH").length;
       const uniqueFlagged = new Set((result.flagged || []).map((f) => `${f.date}|${f.entity}`)).size;
-      els.funnelGeoTitle.textContent = "Audit Funnel (Total Records -> Flagged -> HIGH Risk)";
+      els.funnelGeoTitle.textContent = "Audit Pipeline Summary (Total → Flagged → High Priority)";
       state.funnelGeoChart = new Chart(els.funnelGeoCanvas, {
         type: "bar",
         data: {
@@ -921,7 +931,7 @@
         dayCounts[d.getDay()] += 1;
       }
     });
-    els.dayTitle.textContent = "Transaction Count by Day of Week";
+    els.dayTitle.textContent = "Weekly Activity Pattern (Records by Day)";
     state.dayChart = new Chart(els.dayCanvas, {
       type: "bar",
       data: {
@@ -952,7 +962,7 @@
       pMap.set(k, (pMap.get(k) || 0) + (toNumeric(r[amtCol]) || 1));
     });
     const pSorted = Array.from(pMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
-    els.paretoTitle.textContent = `Top ${prettyLabel(entColKey)} by Value (${result.currency || "$"})`;
+    els.paretoTitle.textContent = `Top ${prettyLabel(entColKey)} by ${prettyLabel(amtCol)} (${sym})`;
     state.paretoChart = new Chart(els.paretoCanvas, {
       type: "bar",
       data: {
