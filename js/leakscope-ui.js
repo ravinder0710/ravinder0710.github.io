@@ -3429,8 +3429,27 @@ print(f"Generated {N_ROWS} dummy rows across {N_FILES} file(s) in ./{OUT_DIR}/")
 
   if (els.exportPdfBtn) {
     els.exportPdfBtn.addEventListener("click", () => {
-      showToast("Opening Print / Save as PDF dialog...");
-      setTimeout(() => window.print(), 200);
+      showToast("Preparing full Executive PDF (including Extra KPIs & Charts)...");
+      const restoreKpis = !state.showMoreKpis && els.extraKpiGrid && els.extraKpiGrid.children.length > 0;
+      const restoreCharts = !state.showMoreCharts && els.extraChartsGrid;
+      if (restoreKpis) els.extraKpiGrid.style.display = "grid";
+      if (restoreCharts) {
+        els.extraChartsGrid.style.display = "grid";
+        setTimeout(() => {
+          if (state.dayChart) state.dayChart.resize();
+          if (state.paretoChart) state.paretoChart.resize();
+        }, 40);
+      }
+      const cleanup = () => {
+        if (restoreKpis && !state.showMoreKpis) els.extraKpiGrid.style.display = "none";
+        if (restoreCharts && !state.showMoreCharts) els.extraChartsGrid.style.display = "none";
+        window.removeEventListener("afterprint", cleanup);
+      };
+      window.addEventListener("afterprint", cleanup);
+      setTimeout(() => {
+        window.print();
+        setTimeout(cleanup, 400);
+      }, 220);
     });
   }
 

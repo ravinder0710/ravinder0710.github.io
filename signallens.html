@@ -476,7 +476,9 @@
       body { background: #fff !important; }
       .ls-topbar, .ls-tabs, .ls-upload-bar, #cleanStudioBar, #colProfileBar, #codeGenBar,
       #dynamicFilterBar, .ls-chart-ctrls, #moreKpiBar, #moreChartsBar,
-      .ls-table-controls, #showMoreBtn, .ls-footer-actions { display: none !important; }
+      .ls-table-controls, #showMoreBtn, .ls-footer-actions, .ls-hero a.ls-btn { display: none !important; }
+      #extraKpiGrid:not(:empty) { display: grid !important; }
+      #extraChartsGrid { display: grid !important; }
       .ls-card, .ls-kpi { break-inside: avoid; box-shadow: none !important; border: 1px solid #ccc !important; }
       .ls-wrap { max-width: 100% !important; padding: 0 !important; }
     }
@@ -849,6 +851,6 @@
   <script src="js/leakscope-samples.js?v=9"></script>
   <script src="js/leakscope-engine.js?v=9"></script>
   <script src="js/signallens-store.js?v=2"></script>
-  <script src="js/leakscope-ui.js?v=22"></script>
+  <script src="js/leakscope-ui.js?v=23"></script>
 </body>
 </html>
