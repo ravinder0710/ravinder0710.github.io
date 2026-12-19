@@ -498,7 +498,16 @@
       <div class="ls-card">
         <div class="ls-card-title">
           <span id="trendChartTitle">Trend &amp; Anomaly Markers</span>
-          <span class="ls-mono" style="color:var(--clay);font-size:11px;">&#9679; Red Dot = Flagged Date</span>
+          <span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="ls-filters" style="gap:3px;">
+              <button class="ls-filter-btn is-active" data-gran="auto" type="button" style="padding:2px 7px;font-size:10px;">Auto</button>
+              <button class="ls-filter-btn" data-gran="day" type="button" style="padding:2px 7px;font-size:10px;">D</button>
+              <button class="ls-filter-btn" data-gran="month" type="button" style="padding:2px 7px;font-size:10px;">M</button>
+              <button class="ls-filter-btn" data-gran="quarter" type="button" style="padding:2px 7px;font-size:10px;">Q</button>
+              <button class="ls-filter-btn" data-gran="year" type="button" style="padding:2px 7px;font-size:10px;">Y</button>
+            </span>
+            <span class="ls-mono" style="color:var(--clay);font-size:11px;">&#9679; Red = Spike</span>
+          </span>
         </div>
         <div class="ls-chart-box">
           <canvas id="trendChart"></canvas>
@@ -631,8 +640,8 @@
     </details>
   </main>
 
-  <script src="js/leakscope-samples.js?v=5"></script>
-  <script src="js/leakscope-engine.js?v=5"></script>
-  <script src="js/leakscope-ui.js?v=5"></script>
+  <script src="js/leakscope-samples.js?v=6"></script>
+  <script src="js/leakscope-engine.js?v=6"></script>
+  <script src="js/leakscope-ui.js?v=6"></script>
 </body>
 </html>

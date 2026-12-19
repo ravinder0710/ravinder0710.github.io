@@ -16,6 +16,7 @@
     customHeaders: [],
     customFileName: "",
     severityFilter: "ALL",
+    trendGranularity: "auto",
     tableMode: "findings",
     tableView: "all",
     visibleLimit: 20,
@@ -80,6 +81,7 @@
     dayTitle: document.getElementById("dayChartTitle"),
     paretoTitle: document.getElementById("paretoChartTitle"),
     filterBtns: document.querySelectorAll(".ls-filter-btn[data-sev]"),
+    granBtns: document.querySelectorAll(".ls-filter-btn[data-gran]"),
     tmodeBtns: document.querySelectorAll(".ls-filter-btn[data-tmode]"),
     viewBtns: document.querySelectorAll(".ls-filter-btn[data-view]"),
     searchInput: document.getElementById("tableSearch"),
@@ -789,7 +791,7 @@
     if (state.dayChart) state.dayChart.destroy();
     if (state.paretoChart) state.paretoChart.destroy();
 
-    // Build Dynamic Monthly (if >=3 months) or Daily curve
+    // Build Dynamic Time Intelligence Curve: Auto (Day / Month / Quarter / Year) or manual D/M/Q/Y
     const dateColKeyTrend = state.rawCustomRows
       ? els.mapDate.value
       : result.mode === "consumer"
@@ -797,45 +799,73 @@
       : "date";
     const parsedTrend = [];
     const monthSet = new Set();
+    const yearSet = new Set();
     filteredRaw.forEach((r) => {
       const rawD = String(r[dateColKeyTrend] || "").trim();
       const d = new Date(rawD.includes(" ") && !rawD.includes("T") ? rawD.replace(" ", "T") : rawD);
       if (!Number.isNaN(d.getTime())) {
         const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const mNum = d.getMonth() + 1;
+        const m = String(mNum).padStart(2, "0");
         const day = String(d.getDate()).padStart(2, "0");
+        const qNum = Math.ceil(mNum / 3);
         const ym = `${y}-${m}`;
         monthSet.add(ym);
-        parsedTrend.push({ ym, ymd: `${ym}-${day}`, val: toNumeric(r[amtCol]) || 0 });
+        yearSet.add(String(y));
+        parsedTrend.push({
+          y: String(y),
+          yq: `${y}-Q${qNum}`,
+          qLabel: `Q${qNum} '${String(y).slice(-2)}`,
+          ym,
+          ymd: `${ym}-${day}`,
+          val: toNumeric(r[amtCol]) || 0,
+        });
       }
     });
 
-    const useMonthly = monthSet.size >= 3;
+    let gran = state.trendGranularity || "auto";
+    if (gran === "auto") {
+      if (monthSet.size > 48 || yearSet.size >= 5) gran = "year";
+      else if (monthSet.size > 24) gran = "quarter";
+      else if (monthSet.size >= 3) gran = "month";
+      else gran = "day";
+    }
+
     let labels = [];
     let values = [];
     let pointColors = [];
     let pointRadii = [];
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-    if (useMonthly && parsedTrend.length) {
-      const byMonth = new Map();
-      parsedTrend.forEach((p) => byMonth.set(p.ym, (byMonth.get(p.ym) || 0) + p.val));
-      const sortedMonths = Array.from(byMonth.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-      const monthAvg =
-        sortedMonths.reduce((s, [, v]) => s + v, 0) / (sortedMonths.length || 1);
-      const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-      labels = sortedMonths.map(([ym]) => {
-        const [yy, mm] = ym.split("-");
-        return `${monthNames[Number(mm) - 1] || mm} '${yy.slice(-2)}`;
-      });
-      values = sortedMonths.map(([, v]) => Math.round(v * 100) / 100);
-      pointColors = values.map((v) => (v > monthAvg * 1.25 ? "#a03f20" : "#2f5d50"));
-      pointRadii = values.map((v) => (v > monthAvg * 1.25 ? 6 : 4));
-      els.trendTitle.textContent = `Monthly ${prettyLabel(amtCol)} Trend (${sym})`;
-    } else {
+    if (gran === "day" || !parsedTrend.length) {
       labels = result.timeSeries.map((p) => p.date);
       values = result.timeSeries.map((p) => p.value);
       pointColors = result.timeSeries.map((p) => (p.hasAnomaly ? "#a03f20" : "#2f5d50"));
       pointRadii = result.timeSeries.map((p) => (p.hasAnomaly ? 6 : 3));
+      els.trendTitle.textContent = `Daily ${prettyLabel(amtCol)} Trend (${sym})`;
+    } else {
+      const bucketMap = new Map();
+      const labelMap = new Map();
+      parsedTrend.forEach((p) => {
+        const key = gran === "year" ? p.y : gran === "quarter" ? p.yq : p.ym;
+        bucketMap.set(key, (bucketMap.get(key) || 0) + p.val);
+        if (!labelMap.has(key)) {
+          if (gran === "year") labelMap.set(key, p.y);
+          else if (gran === "quarter") labelMap.set(key, p.qLabel);
+          else {
+            const [yy, mm] = p.ym.split("-");
+            labelMap.set(key, `${monthNames[Number(mm) - 1] || mm} '${yy.slice(-2)}`);
+          }
+        }
+      });
+      const sorted = Array.from(bucketMap.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+      const avgBucket = sorted.reduce((s, [, v]) => s + v, 0) / (sorted.length || 1);
+      labels = sorted.map(([k]) => labelMap.get(k));
+      values = sorted.map(([, v]) => Math.round(v * 100) / 100);
+      pointColors = values.map((v) => (v > avgBucket * 1.25 ? "#a03f20" : "#2f5d50"));
+      pointRadii = values.map((v) => (v > avgBucket * 1.25 ? 6 : 4));
+      const granTitle = gran === "year" ? "Yearly" : gran === "quarter" ? "Quarterly" : "Monthly";
+      els.trendTitle.textContent = `${granTitle} ${prettyLabel(amtCol)} Trend (${sym})`;
     }
 
     state.trendChart = new Chart(els.trendCanvas, {
@@ -1679,6 +1709,16 @@
     els.sourceTag.textContent = "Source: Built-in Sample Dataset";
     runAndRender();
     showToast("Reset to built-in sample dataset.");
+  });
+
+  els.granBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.trendGranularity = btn.dataset.gran;
+      els.granBtns.forEach((b) =>
+        b.classList.toggle("is-active", b.dataset.gran === state.trendGranularity)
+      );
+      if (state.lastResult) renderCharts(state.lastResult);
+    });
   });
 
   els.tmodeBtns.forEach((btn) => {
