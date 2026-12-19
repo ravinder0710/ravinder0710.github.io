@@ -449,28 +449,31 @@
       },
     ];
 
-    function formatKpiWithCompact(valStr) {
+    function formatKpiCompactHeadline(valStr) {
       const s = String(valStr ?? "");
-      const m = s.match(/^([$₹])\s*([\d,]+(?:\.\d+)?)$/);
-      if (!m) return esc(s);
+      const m = s.match(/^([$₹]|RM|€|£)\s*([\d,]+(?:\.\d+)?)$/);
+      if (!m) return { main: esc(s), exact: "" };
+      const sym = m[1];
       const n = Number(m[2].replace(/,/g, ""));
-      if (!Number.isFinite(n) || n < 1000) return esc(s);
+      if (!Number.isFinite(n) || n < 1000) return { main: esc(s), exact: "" };
       let compact = "";
       if (n >= 1e9) compact = `${(n / 1e9).toFixed(1).replace(/\.0$/, "")}B`;
       else if (n >= 1e6) compact = `${(n / 1e6).toFixed(1).replace(/\.0$/, "")}M`;
       else compact = `${(n / 1e3).toFixed(1).replace(/\.0$/, "")}K`;
-      return `<span style="white-space:nowrap;">${esc(s)}</span><span style="font-size:0.68em;font-weight:500;color:var(--ink-2);font-family:var(--mono);white-space:nowrap;">(${compact})</span>`;
+      return { main: esc(`${sym}${compact}`), exact: s };
     }
 
     els.kpiGrid.innerHTML = sixKpis
-      .map(
-        (k) => `
-        <article class="ls-kpi ${k.highlight ? "is-alert" : ""}">
+      .map((k) => {
+        const fmt = formatKpiCompactHeadline(k.value);
+        const subLine = fmt.exact ? `${fmt.exact} · ${k.sub}` : k.sub;
+        return `
+        <article class="ls-kpi ${k.highlight ? "is-alert" : ""}" title="${esc(fmt.exact || k.value)}">
           <div class="ls-kpi-label">${esc(k.label)}</div>
-          <div class="ls-kpi-val">${formatKpiWithCompact(k.value)}</div>
-          <div class="ls-kpi-sub">${esc(k.sub)}</div>
-        </article>`
-      )
+          <div class="ls-kpi-val">${fmt.main}</div>
+          <div class="ls-kpi-sub">${esc(subLine)}</div>
+        </article>`;
+      })
       .join("");
 
     // Extra KPIs from remaining numeric columns (for + More KPIs)
