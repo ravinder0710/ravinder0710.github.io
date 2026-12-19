@@ -28,6 +28,7 @@
     donutChart: null,
     scatterChart: null,
     geoChart: null,
+    leafletMap: null,
     funnelGeoChart: null,
     dayChart: null,
     paretoChart: null,
@@ -61,6 +62,8 @@
     donutCanvas: document.getElementById("donutChart"),
     scatterCanvas: document.getElementById("scatterChart"),
     geoCanvas: document.getElementById("geoChart"),
+    geoChartBox: document.getElementById("geoChartBox"),
+    geoMapContainer: document.getElementById("geoMapContainer"),
     funnelGeoCanvas: document.getElementById("funnelGeoChart"),
     dayCanvas: document.getElementById("dayChart"),
     paretoCanvas: document.getElementById("paretoChart"),
@@ -605,6 +608,115 @@
     }
   }
 
+  const GEO_COORDS = {
+    india: [20.5937, 78.9629], nepal: [28.3949, 84.124], malaysia: [4.2105, 101.9758],
+    usa: [37.0902, -95.7129], "united states": [37.0902, -95.7129], uk: [55.3781, -3.436],
+    "united kingdom": [55.3781, -3.436], canada: [56.1304, -106.3468], australia: [-25.2744, 133.7751],
+    singapore: [1.3521, 103.8198], uae: [23.4241, 53.8478], germany: [51.1657, 10.4515],
+    france: [46.2276, 2.2137], japan: [36.2048, 138.2529], bangladesh: [23.685, 90.3563],
+    "sri lanka": [7.8731, 80.7718], "north america": [40.0, -100.0], europe: [50.0, 10.0],
+    asia: [34.0, 100.0], "south america": [-15.0, -60.0],
+    delhi: [28.7041, 77.1025], "new delhi": [28.6139, 77.209], mumbai: [19.076, 72.8777],
+    bengaluru: [12.9716, 77.5946], bangalore: [12.9716, 77.5946], hyderabad: [17.385, 78.4867],
+    pune: [18.5204, 73.8567], chennai: [13.0827, 80.2707], jaipur: [26.9124, 75.7873],
+    alwar: [27.553, 76.6346], gurugram: [28.4595, 77.0266], gurgaon: [28.4595, 77.0266],
+    noida: [28.5355, 77.391], kolkata: [22.5726, 88.3639], ahmedabad: [23.0225, 72.5714],
+    chandigarh: [30.7333, 76.7794], indore: [22.7196, 75.8577], rajasthan: [27.0238, 74.2179],
+    maharashtra: [19.7515, 75.7139], karnataka: [15.3173, 75.7139],
+    kl: [3.139, 101.6869], "kuala lumpur": [3.139, 101.6869], klang: [3.0449, 101.4456],
+    subang: [3.0567, 101.5851], puchong: [3.0327, 101.6188], cheras: [3.1068, 101.7259],
+    "us-east-1": [38.9, -77.4], "us-west-2": [45.8, -119.7], "eu-west-1": [53.35, -6.26],
+    "ap-south-1": [19.076, 72.8777], "ap-southeast-1": [1.3521, 103.8198],
+  };
+
+  function findGeoCoord(name) {
+    const low = String(name || "").toLowerCase().trim();
+    if (GEO_COORDS[low]) return GEO_COORDS[low];
+    for (const [k, coords] of Object.entries(GEO_COORDS)) {
+      if (k.length >= 4 && low.includes(k)) return coords;
+    }
+    return null;
+  }
+
+  function renderGeoSection(geoCol, filteredRaw, amtCol, sym) {
+    if (state.leafletMap) {
+      state.leafletMap.remove();
+      state.leafletMap = null;
+    }
+    if (!geoCol || !filteredRaw.length) {
+      els.geoCard.style.display = "none";
+      return;
+    }
+    els.geoCard.style.display = "block";
+    const gMap = new Map();
+    filteredRaw.forEach((r) => {
+      const key = String(r[geoCol] || "Unknown").trim();
+      gMap.set(key, (gMap.get(key) || 0) + (toNumeric(r[amtCol]) || 1));
+    });
+    const gSorted = Array.from(gMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 12);
+    const mappedPoints = gSorted
+      .map(([name, val]) => ({ name, val, coord: findGeoCoord(name) }))
+      .filter((p) => p.coord !== null);
+
+    if (mappedPoints.length >= 1 && typeof L !== "undefined" && els.geoMapContainer) {
+      els.geoChartBox.style.display = "none";
+      els.geoMapContainer.style.display = "block";
+      els.geoTitle.textContent = `${prettyLabel(geoCol)} Interactive Map (${prettyLabel(amtCol)})`;
+
+      const map = L.map(els.geoMapContainer, { scrollWheelZoom: false });
+      L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+        attribution: "&copy; OpenStreetMap",
+        maxZoom: 14,
+      }).addTo(map);
+
+      const maxVal = Math.max(...mappedPoints.map((p) => p.val), 1);
+      const bounds = [];
+      mappedPoints.forEach((p) => {
+        const radius = 8 + Math.round((p.val / maxVal) * 20);
+        L.circleMarker(p.coord, {
+          radius,
+          color: "#a03f20",
+          fillColor: "#c4532e",
+          fillOpacity: 0.65,
+          weight: 2,
+        })
+          .bindTooltip(`<b>${esc(p.name)}</b><br/>${sym}${Math.round(p.val).toLocaleString("en-US")}`, {
+            direction: "top",
+          })
+          .addTo(map);
+        bounds.push(p.coord);
+      });
+
+      if (bounds.length === 1) map.setView(bounds[0], 5);
+      else map.fitBounds(bounds, { padding: [30, 30], maxZoom: 6 });
+
+      setTimeout(() => map.invalidateSize(), 120);
+      state.leafletMap = map;
+      return;
+    }
+
+    els.geoMapContainer.style.display = "none";
+    els.geoChartBox.style.display = "block";
+    els.geoTitle.textContent = `${prettyLabel(geoCol)} Performance (${prettyLabel(amtCol)})`;
+    state.geoChart = new Chart(els.geoCanvas, {
+      type: "bar",
+      data: {
+        labels: gSorted.slice(0, 10).map(([k]) => k),
+        datasets: [{ data: gSorted.slice(0, 10).map(([, v]) => Math.round(v)), backgroundColor: "#5b7c99", borderRadius: 5 }],
+      },
+      options: {
+        indexAxis: "y",
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: "#5c564a" }, grid: { color: "rgba(38,35,28,0.08)" } },
+          y: { ticks: { color: "#5c564a" }, grid: { display: false } },
+        },
+      },
+    });
+  }
+
   function renderCharts(result) {
     const sym = result.currency || "$";
     const filteredRaw = applyDynamicFilters(getRawDataset());
@@ -822,43 +934,14 @@
       },
     });
 
-    // 5. Geo / Segment Breakdown Chart
+    // 5. Geo / Interactive Map or Segment Breakdown Chart
     const rawSample = filteredRaw[0] || {};
     const rawKeys = Object.keys(rawSample).filter((k) => k !== "_source_file");
     const geoCol =
       rawKeys.find((k) => /(region|country|city|state|location|branch)/i.test(k)) ||
       rawKeys.find((k) => /(channel|device|app|category|tier)/i.test(k));
 
-    if (geoCol && filteredRaw.length) {
-      els.geoCard.style.display = "block";
-      const isTrueGeo = /(region|country|city|state|location|branch)/i.test(geoCol);
-      const gMap = new Map();
-      filteredRaw.forEach((r) => {
-        const key = String(r[geoCol] || "Unknown").trim();
-        gMap.set(key, (gMap.get(key) || 0) + (toNumeric(r[amtCol]) || 1));
-      });
-      const gSorted = Array.from(gMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 10);
-      els.geoTitle.textContent = `${prettyLabel(geoCol)} Performance (${prettyLabel(amtCol)})`;
-      state.geoChart = new Chart(els.geoCanvas, {
-        type: "bar",
-        data: {
-          labels: gSorted.map(([k]) => k),
-          datasets: [{ data: gSorted.map(([, v]) => Math.round(v)), backgroundColor: "#5b7c99", borderRadius: 5 }],
-        },
-        options: {
-          indexAxis: "y",
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
-          scales: {
-            x: { ticks: { color: "#5c564a" }, grid: { color: "rgba(38,35,28,0.08)" } },
-            y: { ticks: { color: "#5c564a" }, grid: { display: false } },
-          },
-        },
-      });
-    } else {
-      els.geoCard.style.display = "none";
-    }
+    renderGeoSection(geoCol, filteredRaw, amtCol, sym);
 
     // 6. Stage Funnel / Severity Breakdown Chart
     const funnelCol = rawKeys.find((k) => /(event|stage|funnel|step)/i.test(k));

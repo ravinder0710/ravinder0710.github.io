@@ -7,8 +7,10 @@
   <meta name="description" content="100% browser-side, zero-backend anomaly and spend audit across Operations &amp; Cost, Vendor Finance, and Retail/Personal Spend." />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="stylesheet" href="css/archive.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; }
     body {
@@ -521,9 +523,10 @@
         <div class="ls-card-title">
           <span id="geoChartTitle">Geo / Segment Breakdown</span>
         </div>
-        <div class="ls-chart-box">
+        <div class="ls-chart-box" id="geoChartBox">
           <canvas id="geoChart"></canvas>
         </div>
+        <div id="geoMapContainer" style="display:none;height:260px;width:100%;border-radius:8px;border:1px solid var(--hair);z-index:1;"></div>
       </div>
       <div class="ls-card" id="funnelGeoCard">
         <div class="ls-card-title">
@@ -610,8 +613,8 @@
     </details>
   </main>
 
-  <script src="js/leakscope-samples.js?v=3"></script>
-  <script src="js/leakscope-engine.js?v=3"></script>
-  <script src="js/leakscope-ui.js?v=3"></script>
+  <script src="js/leakscope-samples.js?v=4"></script>
+  <script src="js/leakscope-engine.js?v=4"></script>
+  <script src="js/leakscope-ui.js?v=4"></script>
 </body>
 </html>
