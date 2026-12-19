@@ -1573,6 +1573,13 @@
     }
 
     els.smartAnalyticsRow.style.display = visibleCount > 0 ? "grid" : "none";
+    if (visibleCount > 0) {
+      requestAnimationFrame(() => {
+        if (state.churnChart) state.churnChart.resize();
+        if (state.conversionFunnelChart) state.conversionFunnelChart.resize();
+        if (state.varianceChart) state.varianceChart.resize();
+      });
+    }
   }
 
   function extractMetricValue(row) {
