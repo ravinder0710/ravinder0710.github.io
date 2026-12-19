@@ -1972,21 +1972,37 @@
     renderTable();
     renderExecutiveBrief(result, rawFiltered);
     if (!skipFilterRebuild && state.rawCustomRows && window.SignalLensStore) {
-      const fullRows = getRawDataset();
-      window.SignalLensStore.saveActiveDataset({
-        name: state.customFileName || `Dataset`,
-        headers: state.customHeaders.length ? state.customHeaders : fullRows[0] ? Object.keys(fullRows[0]) : [],
-        rows: fullRows,
-        currency: activeCurrency,
-        factName: state.customFileName || "",
-        relations: state.lastJoinRelations || [],
-        tablesMeta: (state.uploadedTables || []).map((t) => ({
-          name: t.name,
-          fields: t.fields || [],
-          rowCount: t.rows ? t.rows.length : 0,
-        })),
-        isCustom: true,
-      });
+      if (state.skipNextStoreSave) {
+        state.skipNextStoreSave = false;
+      } else {
+        const fullRows = getRawDataset();
+        const rels = (state.lastJoinRelations && state.lastJoinRelations.length)
+          ? state.lastJoinRelations
+          : (state.restoredRelations || []);
+        const meta = (state.uploadedTables && state.uploadedTables.length > 1)
+          ? state.uploadedTables.map((t) => ({
+              name: t.name,
+              fields: t.fields || [],
+              rowCount: t.rows ? t.rows.length : 0,
+            }))
+          : (state.restoredTablesMeta && state.restoredTablesMeta.length > 1
+            ? state.restoredTablesMeta
+            : (state.uploadedTables || []).map((t) => ({
+                name: t.name,
+                fields: t.fields || [],
+                rowCount: t.rows ? t.rows.length : 0,
+              })));
+        window.SignalLensStore.saveActiveDataset({
+          name: state.customFileName || `Dataset`,
+          headers: state.customHeaders.length ? state.customHeaders : fullRows[0] ? Object.keys(fullRows[0]) : [],
+          rows: fullRows,
+          currency: activeCurrency,
+          factName: state.customFileName || "",
+          relations: rels,
+          tablesMeta: meta,
+          isCustom: true,
+        });
+      }
     }
   }
 
@@ -3470,12 +3486,15 @@ print(f"Generated {N_ROWS} dummy rows across {N_FILES} file(s) in ./{OUT_DIR}/")
       const saved = await window.SignalLensStore.loadActiveDataset();
       if (saved && saved.isCustom && saved.rows && saved.rows.length) {
         state.uploadedTables = [{ name: saved.name || "Restored_Dataset.csv", rows: saved.rows, fields: saved.headers || Object.keys(saved.rows[0]) }];
+        state.restoredRelations = saved.relations || [];
+        state.restoredTablesMeta = saved.tablesMeta || [];
+        state.skipNextStoreSave = true;
         if (els.factPickerWrap) els.factPickerWrap.style.display = "none";
-        if (els.toggleJoinModelBtn && saved.tablesMeta && saved.tablesMeta.length > 1) {
-          els.toggleJoinModelBtn.style.display = "inline-flex";
-          els.toggleJoinModelBtn.textContent = `Star Schema (1:N · ${(saved.relations || []).length}) ↗`;
-        }
         activateFactTable(0);
+        if (els.toggleJoinModelBtn && state.restoredTablesMeta.length > 1) {
+          els.toggleJoinModelBtn.style.display = "inline-flex";
+          els.toggleJoinModelBtn.textContent = `Star Schema (1:N · ${state.restoredRelations.length}) ↗`;
+        }
         return;
       }
     }
