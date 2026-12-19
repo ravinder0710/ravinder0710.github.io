@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
@@ -590,8 +592,8 @@
           <span class="ls-mono" style="font-size:11px;color:var(--ink-2);margin-left:8px;">100% Browser-Side &middot; Zero API Key &middot; Client-Safe Synthetic Data</span>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <label class="ls-file-label" for="prdFileInput" style="padding:5px 10px;font-size:11px;">Upload .TXT / .MD Doc</label>
-          <input class="ls-file-input" id="prdFileInput" type="file" accept=".txt,.md,.csv,.json" />
+          <label class="ls-file-label" for="prdFileInput" style="padding:5px 10px;font-size:11px;">Upload .PDF / .DOCX / .MD / .TXT</label>
+          <input class="ls-file-input" id="prdFileInput" type="file" accept=".pdf,.doc,.docx,.md,.txt,.csv,.json,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown" />
           <button class="ls-btn" id="prdSampleBtn" type="button" style="padding:5px 10px;font-size:11px;">Load Sample BRD</button>
         </div>
       </div>
@@ -969,6 +971,6 @@
 
   <script src="js/leakscope-samples.js?v=9"></script>
   <script src="js/leakscope-engine.js?v=9"></script>
-  <script src="js/leakscope-ui.js?v=17"></script>
+  <script src="js/leakscope-ui.js?v=18"></script>
 </body>
 </html>
