@@ -80,6 +80,19 @@
     funnelGeoTitle: document.getElementById("funnelGeoTitle"),
     dayTitle: document.getElementById("dayChartTitle"),
     paretoTitle: document.getElementById("paretoChartTitle"),
+    trendAggSel: document.getElementById("trendAggSel"),
+    bdTopSel: document.getElementById("bdTopSel"),
+    bdSortSel: document.getElementById("bdSortSel"),
+    donutColSel: document.getElementById("donutColSel"),
+    donutTopSel: document.getElementById("donutTopSel"),
+    scatterModeSel: document.getElementById("scatterModeSel"),
+    scatterLimitSel: document.getElementById("scatterLimitSel"),
+    geoMetricSel: document.getElementById("geoMetricSel"),
+    geoTopSel: document.getElementById("geoTopSel"),
+    funnelViewSel: document.getElementById("funnelViewSel"),
+    dayMetricSel: document.getElementById("dayMetricSel"),
+    paretoTopSel: document.getElementById("paretoTopSel"),
+    paretoSortSel: document.getElementById("paretoSortSel"),
     filterBtns: document.querySelectorAll(".ls-filter-btn[data-sev]"),
     granBtns: document.querySelectorAll(".ls-filter-btn[data-gran]"),
     tmodeBtns: document.querySelectorAll(".ls-filter-btn[data-tmode]"),
@@ -689,12 +702,15 @@
       return;
     }
     els.geoCard.style.display = "block";
+    const geoMetric = (els.geoMetricSel && els.geoMetricSel.value) || "sum";
+    const geoTop = Number((els.geoTopSel && els.geoTopSel.value) || 50);
     const gMap = new Map();
     filteredRaw.forEach((r) => {
       const key = String(r[geoCol] || "Unknown").trim();
-      gMap.set(key, (gMap.get(key) || 0) + (toNumeric(r[amtCol]) || 1));
+      const inc = geoMetric === "count" ? 1 : (toNumeric(r[amtCol]) || 1);
+      gMap.set(key, (gMap.get(key) || 0) + inc);
     });
-    const gSorted = Array.from(gMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 50);
+    const gSorted = Array.from(gMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, geoTop);
     const mappedPoints = gSorted
       .map(([name, val]) => ({ name, val, coord: findGeoCoord(name) }))
       .filter((p) => p.coord !== null);
@@ -845,10 +861,12 @@
       els.trendTitle.textContent = `Daily ${prettyLabel(amtCol)} Trend (${sym})`;
     } else {
       const bucketMap = new Map();
+      const bucketCount = new Map();
       const labelMap = new Map();
       parsedTrend.forEach((p) => {
         const key = gran === "year" ? p.y : gran === "quarter" ? p.yq : p.ym;
         bucketMap.set(key, (bucketMap.get(key) || 0) + p.val);
+        bucketCount.set(key, (bucketCount.get(key) || 0) + 1);
         if (!labelMap.has(key)) {
           if (gran === "year") labelMap.set(key, p.y);
           else if (gran === "quarter") labelMap.set(key, p.qLabel);
@@ -858,14 +876,19 @@
           }
         }
       });
+      const trendAgg = (els.trendAggSel && els.trendAggSel.value) || "sum";
       const sorted = Array.from(bucketMap.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-      const avgBucket = sorted.reduce((s, [, v]) => s + v, 0) / (sorted.length || 1);
       labels = sorted.map(([k]) => labelMap.get(k));
-      values = sorted.map(([, v]) => Math.round(v * 100) / 100);
+      values = sorted.map(([k, v]) => {
+        const val = trendAgg === "avg" ? v / (bucketCount.get(k) || 1) : v;
+        return Math.round(val * 100) / 100;
+      });
+      const avgBucket = values.reduce((s, v) => s + v, 0) / (values.length || 1);
       pointColors = values.map((v) => (v > avgBucket * 1.25 ? "#a03f20" : "#2f5d50"));
       pointRadii = values.map((v) => (v > avgBucket * 1.25 ? 6 : 4));
       const granTitle = gran === "year" ? "Yearly" : gran === "quarter" ? "Quarterly" : "Monthly";
-      els.trendTitle.textContent = `${granTitle} ${prettyLabel(amtCol)} Trend (${sym})`;
+      const aggLabel = trendAgg === "avg" ? "Avg " : "";
+      els.trendTitle.textContent = `${granTitle} ${aggLabel}${prettyLabel(amtCol)} Trend (${sym})`;
     }
 
     state.trendChart = new Chart(els.trendCanvas, {
@@ -908,8 +931,17 @@
     });
 
     const isHorizontal = result.mode !== "consumer";
-    const bdLabels = result.breakdown.map((b) => b.label);
-    const bdValues = result.breakdown.map((b) => b.value);
+    const bdTop = Number((els.bdTopSel && els.bdTopSel.value) || 8);
+    const bdSort = (els.bdSortSel && els.bdSortSel.value) || "desc";
+    let bdItems = [...(result.breakdown || [])];
+    if (result.mode !== "consumer") {
+      bdItems.sort((a, b) => (bdSort === "asc" ? a.value - b.value : b.value - a.value));
+      bdItems = bdItems.slice(0, bdTop);
+    } else if (bdSort === "asc") {
+      bdItems.sort((a, b) => a.value - b.value);
+    }
+    const bdLabels = bdItems.map((b) => b.label);
+    const bdValues = bdItems.map((b) => b.value);
 
     state.breakdownChart = new Chart(els.breakdownCanvas, {
       type: "bar",
@@ -936,19 +968,32 @@
       },
     });
 
-    // 3. Donut Share Chart (Category / Entity Share — never duplicates breakdownChart)
-    const palette = ["#a03f20", "#2f5d50", "#c97a3e", "#5b7c99", "#7b6d8d", "#4a4439", "#b88b4a"];
+    // 3. Donut Share Chart (Category / Entity Share — with dynamic Group By & Top N)
+    const palette = ["#a03f20", "#2f5d50", "#c97a3e", "#5b7c99", "#7b6d8d", "#4a4439", "#b88b4a", "#3d6b5e", "#9e5a47", "#6f6356"];
     const rawKeysAll = filteredRaw[0] ? Object.keys(filteredRaw[0]).filter((k) => k !== "_source_file") : [];
-    const catCol =
+    const dimCandidates = rawKeysAll.filter(
+      (k) => !isIdColumnName(k) && !isDateLike(filteredRaw[0][k]) && toNumeric(filteredRaw[0][k]) === null
+    );
+    const defaultCatCol =
       rawKeysAll.find((k) => /^(category|product_category|department|tier|grade|purpose|sub_grade)$/i.test(k)) ||
       entCol;
+    if (els.donutColSel && dimCandidates.length) {
+      const prevDonut = els.donutColSel.value;
+      const validPrev = dimCandidates.includes(prevDonut) ? prevDonut : defaultCatCol;
+      els.donutColSel.innerHTML = dimCandidates
+        .slice(0, 8)
+        .map((c) => `<option value="${esc(c)}"${c === validPrev ? " selected" : ""}>${esc(prettyLabel(c))}</option>`)
+        .join("");
+    }
+    const catCol = (els.donutColSel && els.donutColSel.value) || defaultCatCol;
+    const donutTop = Number((els.donutTopSel && els.donutTopSel.value) || 7);
 
     const catMap = new Map();
     filteredRaw.forEach((r) => {
       const k = String(r[catCol] || "Other").trim();
       catMap.set(k, (catMap.get(k) || 0) + (toNumeric(r[amtCol]) || 1));
     });
-    const catSorted = Array.from(catMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 7);
+    const catSorted = Array.from(catMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, donutTop);
 
     els.donutTitle.textContent = `${prettyLabel(catCol)} Share (% of ${prettyLabel(amtCol)})`;
     state.donutChart = new Chart(els.donutCanvas, {
@@ -978,10 +1023,12 @@
     });
 
     // 4. Outlier & Anomaly Scatter Chart
+    const scatterMode = (els.scatterModeSel && els.scatterModeSel.value) || "all";
+    const scatterLimit = Number((els.scatterLimitSel && els.scatterLimitSel.value) || 400);
     const normalPts = [];
     const alertPts = [];
     const flaggedRows = result.flagged || [];
-    filteredRaw.slice(0, 400).forEach((r, idx) => {
+    filteredRaw.slice(0, scatterLimit).forEach((r, idx) => {
       const y = toNumeric(r[amtCol]) || 0;
       const dStr = String(
         r[state.rawCustomRows ? els.mapDate.value : result.mode === "consumer" ? "timestamp" : "date"] || ""
@@ -1001,9 +1048,9 @@
         (f) => f.date === dStr && (f.entity.toLowerCase() === ent || f.entity.toLowerCase().includes(ent))
       );
       if (isFlagged) {
-        alertPts.push({ x: idx + 1, y });
+        if (scatterMode !== "normal") alertPts.push({ x: idx + 1, y });
       } else {
-        normalPts.push({ x: idx + 1, y });
+        if (scatterMode !== "flagged") normalPts.push({ x: idx + 1, y });
       }
     });
 
@@ -1046,17 +1093,19 @@
       },
     });
 
-    // 5. Geo / Interactive Map or Segment Breakdown Chart
+    // 5. Geo / Interactive Map or Segment Breakdown Chart (skip ID columns!)
     const rawSample = filteredRaw[0] || {};
-    const rawKeys = Object.keys(rawSample).filter((k) => k !== "_source_file");
+    const rawKeys = Object.keys(rawSample).filter((k) => k !== "_source_file" && !isIdColumnName(k));
     const geoCol =
       rawKeys.find((k) => /(region|country|city|state|location|branch)/i.test(k)) ||
-      rawKeys.find((k) => /(channel|device|app|category|tier)/i.test(k));
+      rawKeys.find((k) => /(channel|device|app|category|tier|department)/i.test(k));
 
     renderGeoSection(geoCol, filteredRaw, amtCol, sym);
 
     // 6. Stage Funnel / Severity Breakdown Chart
     const funnelCol = rawKeys.find((k) => /(event|stage|funnel|step)/i.test(k));
+    const funnelView = (els.funnelViewSel && els.funnelViewSel.value) || "count";
+    const totalDenom = filteredRaw.length || 1;
     els.funnelGeoCard.style.display = "block";
     if (funnelCol && filteredRaw.length) {
       const fMap = new Map();
@@ -1065,12 +1114,15 @@
         fMap.set(key, (fMap.get(key) || 0) + 1);
       });
       const fSorted = Array.from(fMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
-      els.funnelGeoTitle.textContent = `${prettyLabel(funnelCol)} Conversion Funnel (Count)`;
+      const fData = fSorted.map(([, v]) =>
+        funnelView === "pct" ? Math.round((v / totalDenom) * 1000) / 10 : v
+      );
+      els.funnelGeoTitle.textContent = `${prettyLabel(funnelCol)} Conversion Funnel (${funnelView === "pct" ? "%" : "Count"})`;
       state.funnelGeoChart = new Chart(els.funnelGeoCanvas, {
         type: "bar",
         data: {
           labels: fSorted.map(([k]) => k),
-          datasets: [{ data: fSorted.map(([, v]) => v), backgroundColor: "#2f5d50", borderRadius: 5 }],
+          datasets: [{ data: fData, backgroundColor: "#2f5d50", borderRadius: 5 }],
         },
         options: {
           indexAxis: "y",
@@ -1084,16 +1136,23 @@
         },
       });
     } else {
-      const highCnt = (result.flagged || []).filter((f) => f.severity === "HIGH").length;
-      const uniqueFlagged = new Set((result.flagged || []).map((f) => `${f.date}|${f.entity}`)).size;
-      els.funnelGeoTitle.textContent = "Audit Pipeline Summary (Total → Flagged → High Priority)";
+      const highCnt = Math.min(totalDenom, (result.flagged || []).filter((f) => f.severity === "HIGH").length);
+      const uniqueFlagged = Math.min(
+        totalDenom,
+        new Set((result.flagged || []).map((f) => `${f.date}|${f.entity}|${f.metricDisplay}`)).size
+      );
+      const rawVals = [filteredRaw.length, uniqueFlagged, highCnt];
+      const fData = rawVals.map((v) =>
+        funnelView === "pct" ? Math.round((v / totalDenom) * 1000) / 10 : v
+      );
+      els.funnelGeoTitle.textContent = `Audit Pipeline Summary (${funnelView === "pct" ? "% of Total" : "Count"})`;
       state.funnelGeoChart = new Chart(els.funnelGeoCanvas, {
         type: "bar",
         data: {
-          labels: ["Total Records", "Unique Flagged Rows", "HIGH Priority Signals"],
+          labels: ["Total Records", "Flagged Signals", "HIGH Priority Signals"],
           datasets: [
             {
-              data: [filteredRaw.length, uniqueFlagged, highCnt],
+              data: fData,
               backgroundColor: ["#26231c", "#c97a3e", "#a03f20"],
               borderRadius: 5,
             },
@@ -1112,26 +1171,30 @@
       });
     }
 
-    // 7 & 8. Bonus Charts (Day-of-Week Transaction Count + Top Entities by Value)
+    // 7 & 8. Bonus Charts (Day-of-Week Activity + Top Entities by Value)
     const dateColKey = state.rawCustomRows
       ? els.mapDate.value
       : result.mode === "consumer"
       ? "timestamp"
       : "date";
     const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const dayMetric = (els.dayMetricSel && els.dayMetricSel.value) || "count";
     const dayCounts = [0, 0, 0, 0, 0, 0, 0];
     filteredRaw.forEach((r) => {
       const d = new Date(String(r[dateColKey] || "").replace(" ", "T"));
       if (!Number.isNaN(d.getTime())) {
-        dayCounts[d.getDay()] += 1;
+        dayCounts[d.getDay()] += dayMetric === "sum" ? (toNumeric(r[amtCol]) || 0) : 1;
       }
     });
-    els.dayTitle.textContent = "Weekly Activity Pattern (Records by Day)";
+    els.dayTitle.textContent =
+      dayMetric === "sum"
+        ? `Weekly ${prettyLabel(amtCol)} by Day (${sym})`
+        : "Weekly Activity Pattern (Records by Day)";
     state.dayChart = new Chart(els.dayCanvas, {
       type: "bar",
       data: {
         labels: dayNames,
-        datasets: [{ data: dayCounts, backgroundColor: "#7b6d8d", borderRadius: 5 }],
+        datasets: [{ data: dayCounts.map((v) => Math.round(v)), backgroundColor: "#7b6d8d", borderRadius: 5 }],
       },
       options: {
         responsive: true,
@@ -1151,12 +1214,16 @@
       : result.mode === "consumer"
       ? "item"
       : "service";
+    const paretoTop = Number((els.paretoTopSel && els.paretoTopSel.value) || 8);
+    const paretoSort = (els.paretoSortSel && els.paretoSortSel.value) || "desc";
     const pMap = new Map();
     filteredRaw.forEach((r) => {
       const k = String(r[entColKey] || "Unknown").trim();
       pMap.set(k, (pMap.get(k) || 0) + (toNumeric(r[amtCol]) || 1));
     });
-    const pSorted = Array.from(pMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const pSorted = Array.from(pMap.entries())
+      .sort((a, b) => (paretoSort === "asc" ? a[1] - b[1] : b[1] - a[1]))
+      .slice(0, paretoTop);
     els.paretoTitle.textContent = `Top ${prettyLabel(entColKey)} by ${prettyLabel(amtCol)} (${sym})`;
     state.paretoChart = new Chart(els.paretoCanvas, {
       type: "bar",
@@ -1709,6 +1776,28 @@
     els.sourceTag.textContent = "Source: Built-in Sample Dataset";
     runAndRender();
     showToast("Reset to built-in sample dataset.");
+  });
+
+  [
+    els.trendAggSel,
+    els.bdTopSel,
+    els.bdSortSel,
+    els.donutColSel,
+    els.donutTopSel,
+    els.scatterModeSel,
+    els.scatterLimitSel,
+    els.geoMetricSel,
+    els.geoTopSel,
+    els.funnelViewSel,
+    els.dayMetricSel,
+    els.paretoTopSel,
+    els.paretoSortSel,
+  ].forEach((sel) => {
+    if (sel) {
+      sel.addEventListener("change", () => {
+        if (state.lastResult) renderCharts(state.lastResult);
+      });
+    }
   });
 
   els.granBtns.forEach((btn) => {
