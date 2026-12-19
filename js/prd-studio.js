@@ -58,15 +58,24 @@
     const numRows = Math.max(1000, Math.min(50000, Number(rowTarget) || 10000));
     const numTables = Math.max(1, Math.min(100, Number(tableTarget) || 5));
 
-    let domain = "Retail & E-Commerce";
+    let domain = "Custom / Enterprise";
     let currency = "$";
     if (/(inr|rupee|₹|india|gst|upi)/i.test(t)) currency = "₹";
     else if (/(rm\b|myr|malaysia)/i.test(t)) currency = "RM";
+    else if (/(eur|€|euro)/i.test(t)) currency = "€";
+    else if (/(gbp|£|pound|uk)/i.test(t)) currency = "£";
 
-    if (/(loan|bank|credit|invoice|finance|payment|fraud|aml)/i.test(t)) domain = "Finance & Risk";
-    else if (/(patient|hospital|clinic|medical|health|diagnosis|treatment)/i.test(t)) domain = "Healthcare & RCM";
-    else if (/(cloud|aws|server|backup|sla|mttr|incident|devops|uptime)/i.test(t)) domain = "CloudOps & Reliability";
-    else if (/(employee|hr|attrition|salary|workforce|hiring)/i.test(t)) domain = "HR & Workforce";
+    if (/(loan|bank|credit|invoice|finance|payment|fraud|aml|insurance|claim)/i.test(t)) domain = "Finance, Banking & Risk";
+    else if (/(patient|hospital|clinic|medical|health|diagnosis|treatment|pharmacy|hipe|rcm)/i.test(t)) domain = "Healthcare & Clinical";
+    else if (/(cloud|aws|azure|gcp|server|backup|sla|mttr|incident|devops|uptime|kubernetes)/i.test(t)) domain = "CloudOps & DevOps";
+    else if (/(employee|hr|attrition|salary|workforce|hiring|payroll|talent)/i.test(t)) domain = "HR & Workforce";
+    else if (/(supply chain|logistics|warehouse|shipment|freight|fleet|delivery|inventory)/i.test(t)) domain = "Supply Chain & Logistics";
+    else if (/(restaurant|cuisine|menu|dining|hotel|hospitality|food|cafe|coffee)/i.test(t)) domain = "Hospitality & F&B";
+    else if (/(saas|subscription|mrr|arr|churn|cohort|user|app|telemetry|product)/i.test(t)) domain = "SaaS & Product Analytics";
+    else if (/(marketing|campaign|ads|ctr|cpc|roas|lead|crm|funnel)/i.test(t)) domain = "Marketing & CRM";
+    else if (/(telecom|network|5g|call|broadband|subscriber)/i.test(t)) domain = "Telecom & Network";
+    else if (/(school|student|course|university|edtech|learning|exam)/i.test(t)) domain = "Education & EdTech";
+    else if (/(retail|e-commerce|ecommerce|shop|store|cart|checkout|merchant|order)/i.test(t)) domain = "Retail & E-Commerce";
 
     const hasGeo = /(region|country|city|state|location|branch|territory|map|geo)/i.test(t);
     const hasFunnel = /(funnel|conversion|stage|signup|checkout|lead|click|bounce)/i.test(t);
@@ -74,26 +83,38 @@
     const hasChurn = /(churn|retention|cancel|renewal|subscription|clv|ltv)/i.test(t);
 
     const metricName =
-      domain === "Finance & Risk"
+      domain === "Finance, Banking & Risk"
         ? "Amount"
-        : domain === "Healthcare & RCM"
+        : domain === "Healthcare & Clinical"
         ? "Treatment_Cost"
-        : domain === "CloudOps & Reliability"
+        : domain === "CloudOps & DevOps"
         ? "Cost_USD"
         : domain === "HR & Workforce"
         ? "Monthly_Salary"
-        : "Revenue";
+        : domain === "SaaS & Product Analytics"
+        ? "MRR_Amount"
+        : domain === "Supply Chain & Logistics"
+        ? "Shipment_Cost"
+        : domain === "Retail & E-Commerce" || domain === "Hospitality & F&B"
+        ? "Revenue"
+        : "Metric_Value";
 
     const entityName =
-      domain === "Finance & Risk"
-        ? "Vendor_Or_Product"
-        : domain === "Healthcare & RCM"
+      domain === "Finance, Banking & Risk"
+        ? "Vendor_Or_Account"
+        : domain === "Healthcare & Clinical"
         ? "Department"
-        : domain === "CloudOps & Reliability"
+        : domain === "CloudOps & DevOps"
         ? "Service"
         : domain === "HR & Workforce"
         ? "Department"
-        : "Product_Category";
+        : domain === "Supply Chain & Logistics"
+        ? "Carrier_Or_Route"
+        : domain === "Marketing & CRM"
+        ? "Campaign"
+        : domain === "Retail & E-Commerce" || domain === "Hospitality & F&B"
+        ? "Category_Or_Branch"
+        : "Business_Entity";
 
     const columns = [
       { name: "Record_ID", type: "STRING (PK)" },
@@ -170,13 +191,20 @@
 
   function generateDummyRows(bp) {
     const entitiesByDomain = {
-      "Finance & Risk": ["Cloud Vendor A", "Logistics Partner", "Enterprise SaaS", "Payment Gateway", "Advisory Ops"],
-      "Healthcare & RCM": ["Cardiology", "Orthopedics", "Outpatient", "Diagnostics", "Emergency"],
-      "CloudOps & Reliability": ["Compute-EC2", "Storage-S3", "Managed-RDS", "Serverless-API", "Backup-Vault"],
+      "Finance, Banking & Risk": ["Treasury Ops", "Commercial Lending", "Payment Gateway", "Risk & Audit", "Advisory"],
+      "Healthcare & Clinical": ["Cardiology", "Orthopedics", "Outpatient", "Diagnostics", "Emergency"],
+      "CloudOps & DevOps": ["Compute-EC2", "Storage-S3", "Managed-RDS", "Serverless-API", "Backup-Vault"],
       "HR & Workforce": ["Engineering", "Sales", "Data & BI", "Operations", "Customer Success"],
+      "Supply Chain & Logistics": ["North Hub", "West Freight", "Air Express", "Cold Chain", "Last Mile"],
+      "Hospitality & F&B": ["Dine-In", "Takeaway", "Delivery", "Catering", "Beverages"],
+      "SaaS & Product Analytics": ["Enterprise Plan", "Pro Tier", "Starter Plan", "Add-On API", "Self-Serve"],
+      "Marketing & CRM": ["Paid Search", "Organic SEO", "Social Ads", "Email Lifecycle", "Partner Referral"],
+      "Telecom & Network": ["5G Fiber", "Enterprise Leased", "Prepaid Mobile", "Postpaid Family", "Roaming"],
+      "Education & EdTech": ["Data Science", "Cloud Engineering", "Product Design", "Leadership", "Bootcamp"],
       "Retail & E-Commerce": ["Electronics", "Apparel", "Home & Kitchen", "Beauty", "Sports"],
+      "Custom / Enterprise": ["Unit Alpha", "Unit Beta", "Unit Gamma", "Unit Delta", "Unit Epsilon"],
     };
-    const entities = entitiesByDomain[bp.domain] || entitiesByDomain["Retail & E-Commerce"];
+    const entities = entitiesByDomain[bp.domain] || entitiesByDomain["Custom / Enterprise"];
     const geos =
       bp.currency === "₹"
         ? ["Mumbai", "Delhi", "Bengaluru", "Jaipur", "Hyderabad", "Pune"]
@@ -399,6 +427,8 @@ print(f"Generated {N_ROWS} dummy rows across {N_FILES} file(s) in ./{OUT_DIR}/")
   }
 
   if (els.analyzePrdBtn) els.analyzePrdBtn.addEventListener("click", runPrdAnalysis);
+  if (els.prdRowCount) els.prdRowCount.addEventListener("change", () => { if (els.prdInputText.value.trim()) runPrdAnalysis(); });
+  if (els.prdTableCount) els.prdTableCount.addEventListener("change", () => { if (els.prdInputText.value.trim()) runPrdAnalysis(); });
 
   if (els.copyPrdPyBtn && els.prdPyBox) {
     els.copyPrdPyBtn.addEventListener("click", async () => {
