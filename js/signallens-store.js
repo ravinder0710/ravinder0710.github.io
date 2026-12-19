@@ -44,6 +44,9 @@
             entityCol: payload.entityCol || "",
             amountCol: payload.amountCol || "",
             statusCol: payload.statusCol || "",
+            factName: payload.factName || "",
+            relations: payload.relations || [],
+            tablesMeta: payload.tablesMeta || [],
             savedAt: Date.now(),
           },
           ACTIVE_KEY

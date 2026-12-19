@@ -48,6 +48,10 @@
     .ls-ba-box ul { margin: 0; padding-left: 18px; font-size: 13px; color: var(--ink-2); }
     .ls-ba-box li { margin-bottom: 5px; }
     .ls-toast { font-family: var(--mono); font-size: 12px; color: var(--accent); min-height: 18px; }
+    .ls-badge { font-family: var(--mono); font-size: 10.5px; padding: 2px 7px; border-radius: 999px; font-weight: 600; display: inline-block; }
+    .ls-badge-HIGH { background: rgba(154, 52, 18, 0.14); color: var(--accent); }
+    .ls-badge-MEDIUM { background: rgba(180, 83, 9, 0.14); color: #92400e; }
+    .ls-badge-LOW { background: rgba(45, 90, 61, 0.14); color: #2d5a3d; }
   </style>
 </head>
 <body>
@@ -125,9 +129,38 @@
         <button class="ls-btn" id="openInLabBtn" type="button">Open in Analytics Lab (Page 2) &rarr;</button>
       </div>
     </section>
+
+    <!-- Star Schema One-to-Many (1:N) Fact <-> Dimension Join Model (Synced from SignalLens) -->
+    <section class="ls-card" id="joinModelBar" style="margin-top:20px;" aria-label="Star Schema One-to-Many Relationships">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <div>
+          <strong style="font-size:14px;">Star Schema Model &mdash; One-to-Many (1:N) Joins</strong>
+          <span class="ls-mono" id="joinModelSummaryTag" style="font-size:11px;color:var(--ink-2);margin-left:8px;">Upload 2+ CSVs or a multi-sheet Excel file in SignalLens (Page 1) to inspect &amp; edit 1:N joins</span>
+        </div>
+        <a class="ls-btn" href="signallens.html" style="padding:5px 10px;font-size:11px;">Back to SignalLens &rarr;</a>
+      </div>
+      <div id="joinRelationsList" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+      <div class="ls-mapper" id="joinManualBuilder" style="display:none;padding-top:10px;border-top:1px solid var(--hair);">
+        <div class="ls-field">
+          <label for="joinDimTableSel">Dimension Table (1 Side)</label>
+          <select id="joinDimTableSel"></select>
+        </div>
+        <div class="ls-field">
+          <label for="joinDimKeySel">Dim Primary Key (1)</label>
+          <select id="joinDimKeySel"></select>
+        </div>
+        <div class="ls-field">
+          <label for="joinFactKeySel">Fact Foreign Key (&infin;)</label>
+          <select id="joinFactKeySel"></select>
+        </div>
+        <div>
+          <button class="ls-btn ls-btn-primary" id="applyManualJoinBtn" type="button">Link 1:N Join</button>
+        </div>
+      </div>
+    </section>
   </main>
 
-  <script src="js/signallens-store.js?v=1"></script>
-  <script src="js/prd-studio.js?v=1"></script>
+  <script src="js/signallens-store.js?v=2"></script>
+  <script src="js/prd-studio.js?v=2"></script>
 </body>
 </html>

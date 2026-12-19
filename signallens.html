@@ -520,7 +520,7 @@
         <span class="ls-source-tag" id="dataSourceTag">Source: Built-in Sample Dataset</span>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-        <button class="ls-btn" id="toggleJoinModelBtn" type="button" style="display:none;">Star Schema (1:N)</button>
+        <a class="ls-btn" id="toggleJoinModelBtn" href="prd-studio.html#joinModelBar" style="display:none;text-decoration:none;">Star Schema (1:N) &nearr;</a>
         <button class="ls-btn" id="resetSampleBtn" type="button" style="display:none;">Reset to Sample</button>
       </div>
 
@@ -554,34 +554,6 @@
         </div>
         <div>
           <button class="ls-btn ls-btn-primary" id="runCustomAuditBtn" type="button">Audit Report</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- Star Schema One-to-Many (1:N) Fact <-> Dimension Join Model -->
-    <section class="ls-upload-bar" id="joinModelBar" style="display:none;flex-direction:column;align-items:stretch;gap:12px;" aria-label="Star Schema One-to-Many Relationships">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-        <div>
-          <strong style="font-size:14px;">Star Schema Model &mdash; One-to-Many (1:N) Joins</strong>
-          <span class="ls-mono" id="joinModelSummaryTag" style="font-size:11px;color:var(--ink-2);margin-left:8px;">Dimension (1) &rarr; Fact (&infin;)</span>
-        </div>
-      </div>
-      <div id="joinRelationsList" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
-      <div class="ls-mapper is-open" style="margin-top:0;padding-top:10px;">
-        <div class="ls-field">
-          <label for="joinDimTableSel">Dimension Table (1 Side)</label>
-          <select id="joinDimTableSel"></select>
-        </div>
-        <div class="ls-field">
-          <label for="joinDimKeySel">Dim Primary Key (1)</label>
-          <select id="joinDimKeySel"></select>
-        </div>
-        <div class="ls-field">
-          <label for="joinFactKeySel">Fact Foreign Key (&infin;)</label>
-          <select id="joinFactKeySel"></select>
-        </div>
-        <div>
-          <button class="ls-btn ls-btn-primary" id="applyManualJoinBtn" type="button">Link 1:N Join</button>
         </div>
       </div>
     </section>
@@ -876,7 +848,7 @@
 
   <script src="js/leakscope-samples.js?v=9"></script>
   <script src="js/leakscope-engine.js?v=9"></script>
-  <script src="js/signallens-store.js?v=1"></script>
-  <script src="js/leakscope-ui.js?v=20"></script>
+  <script src="js/signallens-store.js?v=2"></script>
+  <script src="js/leakscope-ui.js?v=21"></script>
 </body>
 </html>

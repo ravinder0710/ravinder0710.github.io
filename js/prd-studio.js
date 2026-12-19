@@ -23,6 +23,13 @@
     openInSignalLensBtn: document.getElementById("openInSignalLensBtn"),
     openInLabBtn: document.getElementById("openInLabBtn"),
     prdToast: document.getElementById("prdToast"),
+    joinModelSummaryTag: document.getElementById("joinModelSummaryTag"),
+    joinRelationsList: document.getElementById("joinRelationsList"),
+    joinManualBuilder: document.getElementById("joinManualBuilder"),
+    joinDimTableSel: document.getElementById("joinDimTableSel"),
+    joinDimKeySel: document.getElementById("joinDimKeySel"),
+    joinFactKeySel: document.getElementById("joinFactKeySel"),
+    applyManualJoinBtn: document.getElementById("applyManualJoinBtn"),
   };
 
   let lastPrdBlueprint = null;
@@ -484,4 +491,109 @@ print(f"Generated {N_ROWS} dummy rows across {N_FILES} file(s) in ./{OUT_DIR}/")
   if (els.openInLabBtn) {
     els.openInLabBtn.addEventListener("click", () => saveAndOpen("analytics-lab.html"));
   }
+
+  // Render synced Star Schema 1:N Model at bottom of Page 3
+  async function initStarSchemaModel() {
+    if (!window.SignalLensStore || !els.joinRelationsList) return;
+    const saved = await window.SignalLensStore.loadActiveDataset();
+    if (!saved || !saved.tablesMeta || saved.tablesMeta.length <= 1) {
+      els.joinRelationsList.innerHTML = `<span class="ls-mono" style="font-size:12px;color:var(--ink-2);">No multi-table Star Schema loaded yet. Upload 2+ CSV files or a multi-sheet Excel workbook in SignalLens (Page 1) to inspect &amp; edit 1:N relationships here.</span>`;
+      return;
+    }
+
+    const tablesMeta = saved.tablesMeta;
+    const factName = saved.factName || saved.name;
+    const factMeta = tablesMeta.find((t) => t.name === factName) || tablesMeta[0];
+    let manualJoins = [];
+    try {
+      manualJoins = JSON.parse(localStorage.getItem("signallens_manual_joins") || "[]");
+    } catch {}
+
+    const baseRelations = saved.relations || [];
+    const mergedRelations = [...baseRelations];
+    manualJoins.forEach((mj) => {
+      if (mj.factName === factMeta.name && !mergedRelations.some((r) => r.dimName === mj.dimName)) {
+        mergedRelations.push({
+          dimName: mj.dimName,
+          factName: mj.factName,
+          dimKey: mj.dimKey,
+          factKey: mj.factKey,
+          cardinality: "1:N (Manual — Pending Sync)",
+          matchPct: "Saved",
+          addedCols: "All Dim",
+          isManual: true,
+        });
+      }
+    });
+
+    if (els.joinModelSummaryTag) {
+      els.joinModelSummaryTag.textContent = `${mergedRelations.length} One-to-Many (1:N) join(s) active on ${factMeta.name}`;
+    }
+
+    els.joinRelationsList.innerHTML = mergedRelations.length
+      ? mergedRelations
+          .map(
+            (r, idx) => `
+        <div style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--hair-strong);border-radius:8px;background:var(--paper);font-family:var(--mono);font-size:11.5px;">
+          <strong>${esc(r.dimName)}</strong>
+          <span class="ls-badge ls-badge-LOW">1</span>
+          <span>&rarr;[${esc(r.dimKey)} = ${esc(r.factKey)}]&rarr;</span>
+          <span class="ls-badge ls-badge-MEDIUM">&infin;</span>
+          <strong>${esc(r.factName)}</strong>
+          <span style="color:var(--ink-2);">(${r.cardinality}${r.matchPct !== "Saved" ? ` &middot; ${r.matchPct}% matched &middot; +${r.addedCols} cols` : ""})</span>
+          ${r.isManual ? `<button type="button" class="ls-btn" data-remove-join="${idx}" style="padding:1px 6px;font-size:10px;margin-left:2px;">&times;</button>` : ""}
+        </div>`
+          )
+          .join("")
+      : `<span class="ls-mono" style="font-size:12px;color:var(--ink-2);">No automatic 1:N relationships detected yet. Link a Dimension table (1) to ${esc(factMeta.name)} (&infin;) below.</span>`;
+
+    els.joinRelationsList.querySelectorAll("[data-remove-join]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const rel = mergedRelations[Number(btn.getAttribute("data-remove-join"))];
+        if (!rel) return;
+        const next = manualJoins.filter((mj) => !(mj.factName === rel.factName && mj.dimName === rel.dimName));
+        try { localStorage.setItem("signallens_manual_joins", JSON.stringify(next)); } catch {}
+        initStarSchemaModel();
+        showToast(`Removed manual join for ${rel.dimName}. Re-open SignalLens to apply.`);
+      });
+    });
+
+    const dimCandidates = tablesMeta.filter((t) => t.name !== factMeta.name);
+    if (els.joinManualBuilder && dimCandidates.length) {
+      els.joinManualBuilder.style.display = "grid";
+      els.joinDimTableSel.innerHTML = dimCandidates
+        .map((d) => `<option value="${esc(d.name)}">${esc(d.name)} (${Number(d.rowCount || 0).toLocaleString("en-US")} rows)</option>`)
+        .join("");
+      const syncDimKeys = () => {
+        const chosen = dimCandidates.find((d) => d.name === els.joinDimTableSel.value) || dimCandidates[0];
+        const fields = chosen ? chosen.fields || [] : [];
+        const bestKey = fields.find((f) => /(id|key|code)$/i.test(f.trim())) || fields[0] || "";
+        els.joinDimKeySel.innerHTML = fields.map((f) => `<option value="${esc(f)}">${esc(f)}</option>`).join("");
+        if (bestKey) els.joinDimKeySel.value = bestKey;
+      };
+      syncDimKeys();
+      els.joinDimTableSel.onchange = syncDimKeys;
+
+      const fFields = factMeta.fields || [];
+      const bestFKey = fFields.find((f) => /(id|key|code)$/i.test(f.trim())) || fFields[0] || "";
+      els.joinFactKeySel.innerHTML = fFields.map((f) => `<option value="${esc(f)}">${esc(f)}</option>`).join("");
+      if (bestFKey) els.joinFactKeySel.value = bestFKey;
+
+      if (els.applyManualJoinBtn) {
+        els.applyManualJoinBtn.onclick = () => {
+          const dimName = els.joinDimTableSel.value;
+          const dimKey = els.joinDimKeySel.value;
+          const factKey = els.joinFactKeySel.value;
+          if (!dimName || !dimKey || !factKey) return;
+          const next = manualJoins.filter((mj) => !(mj.factName === factMeta.name && mj.dimName === dimName));
+          next.push({ factName: factMeta.name, dimName, dimKey, factKey });
+          try { localStorage.setItem("signallens_manual_joins", JSON.stringify(next)); } catch {}
+          initStarSchemaModel();
+          showToast(`Saved 1:N join: ${dimName} (${dimKey}) → ${factMeta.name} (${factKey}). Open SignalLens to apply.`);
+        };
+      }
+    }
+  }
+
+  initStarSchemaModel();
 })();
