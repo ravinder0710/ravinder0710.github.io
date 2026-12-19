@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="css/archive.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
@@ -485,7 +486,7 @@
   <main class="ls-wrap">
     <div class="ls-topbar">
       <a class="ls-back" href="index.html">&larr; Back to Portfolio</a>
-      <span class="ls-privacy">100% In-Browser &middot; Zero Server &middot; CSV Never Leaves Device</span>
+      <span class="ls-privacy">100% In-Browser &middot; Zero Server &middot; Files Never Leave Device</span>
     </div>
 
     <header class="ls-hero">
@@ -498,8 +499,8 @@
     <!-- Sample Preset Switcher + CSV Upload & Studio Tools -->
     <section class="ls-upload-bar" aria-label="CSV Upload and Mapper">
       <div class="ls-upload-left">
-        <label class="ls-file-label" for="csvFileInput">Upload .CSV File(s)</label>
-        <input class="ls-file-input" id="csvFileInput" type="file" accept=".csv,text/csv" multiple />
+        <label class="ls-file-label" for="csvFileInput">Upload .CSV / .XLSX File(s)</label>
+        <input class="ls-file-input" id="csvFileInput" type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" multiple />
         <span style="display:inline-flex;align-items:center;gap:6px;">
           <label for="samplePresetSel" class="ls-mono" style="font-size:11px;color:var(--ink-2);">Sample:</label>
           <select id="samplePresetSel" class="ls-mini-sel" style="padding:5px 8px;font-size:12px;">
@@ -968,6 +969,6 @@
 
   <script src="js/leakscope-samples.js?v=9"></script>
   <script src="js/leakscope-engine.js?v=9"></script>
-  <script src="js/leakscope-ui.js?v=16"></script>
+  <script src="js/leakscope-ui.js?v=17"></script>
 </body>
 </html>

@@ -2117,9 +2117,47 @@
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
 
-    const parseFile = (file) =>
-      new Promise((resolve) => {
-        if (els.sourceTag) els.sourceTag.textContent = `Parsing ${file.name}...`;
+    const formatExcelDate = (d) => {
+      if (!(d instanceof Date) || Number.isNaN(d.getTime())) return d;
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    };
+
+    const parseFile = async (file) => {
+      if (els.sourceTag) els.sourceTag.textContent = `Parsing ${file.name}...`;
+      if (/\.(xlsx|xls)$/i.test(file.name)) {
+        if (typeof XLSX === "undefined") {
+          showToast("Excel parser (SheetJS) failed to load. Check internet or upload CSV.");
+          return [{ name: file.name, rows: [], fields: [], ok: false }];
+        }
+        try {
+          const buf = await file.arrayBuffer();
+          const wb = XLSX.read(buf, { type: "array", cellDates: true });
+          const sheetTables = [];
+          wb.SheetNames.forEach((sheetName) => {
+            const raw = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: "" });
+            if (!raw.length) return;
+            const tableName = wb.SheetNames.length > 1 ? `${file.name} [${sheetName}]` : file.name;
+            const fields = Object.keys(raw[0]).filter((f) => f && f !== "_source_file");
+            const rows = raw.map((r) => {
+              const clean = { _source_file: tableName };
+              fields.forEach((f) => {
+                const v = r[f];
+                clean[f] = v instanceof Date ? formatExcelDate(v) : v;
+              });
+              return clean;
+            });
+            sheetTables.push({ name: tableName, rows, fields, ok: rows.length > 0 });
+          });
+          return sheetTables.length ? sheetTables : [{ name: file.name, rows: [], fields: [], ok: false }];
+        } catch {
+          return [{ name: file.name, rows: [], fields: [], ok: false }];
+        }
+      }
+
+      return new Promise((resolve) => {
         try {
           Papa.parse(file, {
             header: true,
@@ -2130,7 +2168,7 @@
               const rawData = res.data || [];
               const rows = rawData.map((r) => ({ ...r, _source_file: file.name }));
               const fields = (res.meta.fields || (rows[0] ? Object.keys(rows[0]) : [])).filter((f) => f && f !== "_source_file");
-              resolve({ name: file.name, rows, fields, ok: rows.length > 0 });
+              resolve([{ name: file.name, rows, fields, ok: rows.length > 0 }]);
             },
             error: () => {
               // Fallback without worker if CDN worker blocked by CSP/offline
@@ -2142,20 +2180,21 @@
                   const rawData = res.data || [];
                   const rows = rawData.map((r) => ({ ...r, _source_file: file.name }));
                   const fields = (res.meta.fields || (rows[0] ? Object.keys(rows[0]) : [])).filter((f) => f && f !== "_source_file");
-                  resolve({ name: file.name, rows, fields, ok: rows.length > 0 });
+                  resolve([{ name: file.name, rows, fields, ok: rows.length > 0 }]);
                 },
-                error: () => resolve({ name: file.name, rows: [], fields: [], ok: false }),
+                error: () => resolve([{ name: file.name, rows: [], fields: [], ok: false }]),
               });
             },
           });
         } catch {
-          resolve({ name: file.name, rows: [], fields: [], ok: false });
+          resolve([{ name: file.name, rows: [], fields: [], ok: false }]);
         }
       });
+    };
 
-    const results = (await Promise.all(files.map(parseFile))).filter((r) => r.ok);
+    const results = (await Promise.all(files.map(parseFile))).flat().filter((r) => r.ok);
     if (!results.length) {
-      showToast("Uploaded CSV file(s) appear empty or invalid.");
+      showToast("Uploaded CSV / Excel file(s) appear empty or invalid.");
       return;
     }
 
