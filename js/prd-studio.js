@@ -659,11 +659,14 @@ print(f"Generated {N_ROWS} dummy rows across {N_FILES} file(s) in ./{OUT_DIR}/")
   // Render synced Star Schema 1:N Model at bottom of Page 3
   async function initStarSchemaModel() {
     if (!window.SignalLensStore || !els.joinRelationsList) return;
-    const saved = await window.SignalLensStore.loadActiveDataset();
-    if (els.prdSyncTag && saved && saved.isCustom && saved.rows && saved.rows.length) {
-      const totalN = saved.totalOriginalRows || saved.rows.length;
+    const loader = window.SignalLensStore.loadActiveMeta || window.SignalLensStore.loadActiveDataset;
+    const saved = await loader();
+    if (els.prdSyncTag && saved && saved.isCustom) {
+      const totalN = saved.totalOriginalRows || (saved.rows ? saved.rows.length : 0);
       const relN = (saved.relations || []).length;
-      els.prdSyncTag.textContent = `Synced Dataset: ${saved.name} (${totalN.toLocaleString("en-US")} rows${relN ? ` · ${relN} 1:N joins` : ""})`;
+      if (totalN > 0) {
+        els.prdSyncTag.textContent = `Synced Dataset: ${saved.name} (${totalN.toLocaleString("en-US")} rows${relN ? ` · ${relN} 1:N joins` : ""})`;
+      }
     }
     if (!saved || !saved.tablesMeta || saved.tablesMeta.length <= 1) {
       els.joinRelationsList.innerHTML = `<span class="ls-mono" style="font-size:12px;color:var(--ink-2);">No multi-table Star Schema loaded yet. Upload 2+ CSV files or a multi-sheet Excel workbook in SignalLens (Page 1) to inspect &amp; edit 1:N relationships here.</span>`;

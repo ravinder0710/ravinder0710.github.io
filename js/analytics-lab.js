@@ -615,14 +615,21 @@
   }
 
   (async function init() {
-    if (window.SignalLensStore) {
-      const saved = await window.SignalLensStore.loadActiveDataset();
-      if (saved && saved.rows && saved.rows.length) {
-        activeCurrency = saved.currency || "$";
-        renderAll(saved.rows, `Synced from SignalLens: ${saved.name}`);
-        return;
+    try {
+      if (window.SignalLensStore) {
+        const loader = window.SignalLensStore.loadActiveSample || window.SignalLensStore.loadActiveDataset;
+        const saved = await loader();
+        if (saved && saved.rows && saved.rows.length) {
+          activeCurrency = saved.currency || "$";
+          const totalN = saved.totalOriginalRows || saved.rows.length;
+          const note = totalN > saved.rows.length
+            ? `Synced: ${saved.name} (${saved.rows.length.toLocaleString("en-US")} sample of ${totalN.toLocaleString("en-US")} rows)`
+            : `Synced: ${saved.name}`;
+          renderAll(saved.rows, note);
+          return;
+        }
       }
-    }
+    } catch {}
     if (window.LEAKSCOPE_SAMPLES && window.LEAKSCOPE_SAMPLES.cloudops) {
       renderAll(window.LEAKSCOPE_SAMPLES.cloudops.rows, "Sample: Operations & Cost");
     }
