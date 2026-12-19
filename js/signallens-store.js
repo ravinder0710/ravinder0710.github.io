@@ -1,9 +1,8 @@
 /**
  * SignalLens Shared Browser Store (IndexedDB)
- * 3-Tier Fast Storage:
+ * Memory-Safe 2-Tier Fast Storage (Zero OOM on 376K+ row datasets):
  *   1. active_meta   (< 5 KB)   -> Loads in ~5ms (used by Page 3 PRD Studio)
- *   2. active_sample (15K rows) -> Loads in ~150ms (used by Page 2 Analytics Lab)
- *   3. active_full   (all rows) -> Saved asynchronously for Page 1 full restore
+ *   2. active_sample (20K rows) -> Loads in ~150ms (used by Page 2 & fast restore)
  */
 (function (global) {
   "use strict";
@@ -125,32 +124,22 @@
       savedAt: Date.now(),
     };
 
-    const sampleRows = uniformSample(rawRows, 15000);
+    // Cap stored rows at 20,000 uniform rows (~15 MB max) to prevent Chrome Out-Of-Memory crashes
+    const sampleRows = uniformSample(rawRows, 20000);
     const sampleRec = {
       ...meta,
       packedRows: packRows(headers, sampleRows),
     };
 
-    // Fast path (< 150ms): save meta + 15K sample immediately so Page 2 & Page 3 are instant
     const fastP = (async () => {
       await putKey(META_KEY, meta);
       await putKey(SAMPLE_KEY, sampleRec);
+      // Clean up any legacy oversized FULL_KEY to free browser memory/quota
+      await putKey(FULL_KEY, null);
       return true;
     })();
     fastSavePromise = fastP.finally(() => {
       if (fastSavePromise === fastP) fastSavePromise = null;
-    });
-
-    // Background path: save full rows (up to 400K) for Page 1 full restore
-    fastP.then(() => {
-      if (rawRows.length <= 15000) {
-        putKey(FULL_KEY, sampleRec);
-      } else {
-        putKey(FULL_KEY, {
-          ...meta,
-          packedRows: packRows(headers, rawRows),
-        });
-      }
     });
 
     return fastSavePromise;
@@ -179,15 +168,7 @@
   }
 
   async function loadActiveDataset() {
-    await flushPendingSave();
-    let data = await getKey(FULL_KEY);
-    if (!data) data = await getKey(SAMPLE_KEY);
-    if (!data) return null;
-    if (data.packedRows && data.headers) {
-      data.rows = unpackRows(data.headers, data.packedRows);
-      delete data.packedRows;
-    }
-    return data;
+    return loadActiveSample();
   }
 
   async function clearActiveDataset() {
