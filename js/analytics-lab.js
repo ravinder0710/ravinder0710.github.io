@@ -438,6 +438,7 @@
   }
 
   function renderAll(rows, label) {
+    if (!Array.isArray(rows) || !rows.length) return;
     activeRows = rows;
     if (els.labSourceTag) {
       els.labSourceTag.textContent = `${label} · ${rows.length.toLocaleString("en-US")} rows`;
@@ -631,7 +632,10 @@
       }
     } catch {}
     if (window.LEAKSCOPE_SAMPLES && window.LEAKSCOPE_SAMPLES.cloudops) {
-      renderAll(window.LEAKSCOPE_SAMPLES.cloudops.rows, "Sample: Operations & Cost");
+      const sampleRows = Array.isArray(window.LEAKSCOPE_SAMPLES.cloudops)
+        ? window.LEAKSCOPE_SAMPLES.cloudops
+        : window.LEAKSCOPE_SAMPLES.cloudops.rows;
+      renderAll(sampleRows, "Sample: Operations & Cost");
     }
   })();
 })();
