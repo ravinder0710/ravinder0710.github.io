@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analytics &amp; Data Science Lab — SignalLens Suite</title>
+  <meta name="description" content="Advanced Statistics, Z-Score & Pearson Correlation, Welch's A/B Hypothesis Testing, Group Comparisons, and Power Query Column Profiling." />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="css/archive.css" />
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--body); line-height: 1.5; }
+    .ls-wrap { max-width: 1320px; margin: 0 auto; padding: 20px 24px 64px; }
+    .ls-topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--hair); }
+    .ls-nav-links { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .ls-back { font-family: var(--mono); font-size: 12.5px; color: var(--ink-2); text-decoration: none; border: 1px solid var(--hair-strong); padding: 6px 12px; border-radius: 999px; background: var(--paper-card); transition: all 0.15s ease; }
+    .ls-back:hover { color: var(--ink); border-color: var(--ink); }
+    .ls-back.is-active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .ls-privacy { font-family: var(--mono); font-size: 11px; color: var(--ink-2); background: var(--paper-2); padding: 5px 10px; border-radius: 999px; border: 1px solid var(--hair); }
+    .ls-hero { padding: 22px 0 16px; display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+    .ls-hero h1 { font-family: var(--serif); font-size: clamp(1.9rem, 3.2vw, 2.5rem); margin: 0 0 6px; letter-spacing: -0.02em; }
+    .ls-hero p { margin: 0; color: var(--ink-2); max-width: 780px; font-size: 14.5px; }
+    .ls-card { background: var(--paper-card); border: 1px solid var(--hair-strong); border-radius: 12px; padding: 16px 18px; margin-bottom: 20px; display: flex; flex-direction: column; gap: 12px; }
+    .ls-btn { font-family: var(--mono); font-size: 12px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--hair-strong); background: var(--paper); color: var(--ink); cursor: pointer; }
+    .ls-btn:hover { border-color: var(--ink); }
+    .ls-file-input { display: none; }
+    .ls-file-label { font-family: var(--mono); font-size: 12px; padding: 7px 12px; border-radius: 8px; border: 1px dashed var(--accent); background: rgba(154, 52, 18, 0.06); color: var(--accent); cursor: pointer; font-weight: 500; }
+    .ls-mono { font-family: var(--mono); }
+    .ls-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+    .ls-kpi { background: var(--paper); border: 1px solid var(--hair-strong); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; }
+    .ls-kpi.is-alert { border-color: rgba(154, 52, 18, 0.45); background: rgba(154, 52, 18, 0.04); }
+    .ls-kpi-label { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-2); margin-bottom: 6px; min-height: 28px; }
+    .ls-kpi-val { font-family: var(--serif); font-size: clamp(1.1rem, 1.45vw, 1.45rem); font-weight: 700; color: var(--ink); line-height: 1.15; margin-bottom: 8px; }
+    .ls-kpi.is-alert .ls-kpi-val { color: var(--accent); }
+    .ls-kpi-sub { font-family: var(--mono); font-size: 11px; color: var(--ink-2); margin-top: auto; padding-top: 8px; border-top: 1px dashed var(--hair); }
+    .ls-mapper { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: end; }
+    .ls-field label { display: block; font-family: var(--mono); font-size: 11px; color: var(--ink-2); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .ls-field select { width: 100%; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--hair-strong); background: var(--paper); color: var(--ink); font-family: var(--mono); font-size: 12.5px; }
+    .ls-ds-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+    .ls-chart-box { background: var(--paper); border: 1px solid var(--hair-strong); border-radius: 10px; padding: 12px 14px; }
+    .ls-chart-wrap { position: relative; height: 230px; }
+    .ls-insight-box { background: rgba(154, 52, 18, 0.05); border: 1px solid rgba(154, 52, 18, 0.25); border-radius: 10px; padding: 12px 14px; font-size: 13px; line-height: 1.55; }
+    .ls-table-wrap { overflow-x: auto; }
+    .ls-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .ls-table th { text-align: left; font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-2); padding: 9px 10px; border-bottom: 2px solid var(--hair-strong); }
+    .ls-table td { padding: 8px 10px; border-bottom: 1px solid var(--hair); vertical-align: top; }
+    .ls-badge { font-family: var(--mono); font-size: 10.5px; padding: 2px 7px; border-radius: 999px; font-weight: 600; display: inline-block; }
+    .ls-badge-HIGH { background: rgba(154, 52, 18, 0.14); color: var(--accent); }
+    .ls-badge-MEDIUM { background: rgba(180, 83, 9, 0.14); color: #92400e; }
+    .ls-badge-LOW { background: rgba(45, 90, 61, 0.14); color: #2d5a3d; }
+  </style>
+</head>
+<body>
+  <main class="ls-wrap">
+    <div class="ls-topbar">
+      <div class="ls-nav-links">
+        <a class="ls-back" href="signallens.html">&larr; SignalLens (Main BI)</a>
+        <a class="ls-back is-active" href="analytics-lab.html">Page 2: Analytics &amp; DS Lab</a>
+        <a class="ls-back" href="prd-studio.html">Page 3: BA &amp; PRD Studio</a>
+        <a class="ls-back" href="index.html">Portfolio</a>
+      </div>
+      <span class="ls-privacy" id="labSourceTag">Loading dataset...</span>
+    </div>
+
+    <header class="ls-hero">
+      <div>
+        <h1>Advanced Analytics &amp; Data Science Lab</h1>
+        <p>Auto-synced with your active SignalLens dataset &mdash; <strong>1. Statistics &amp; Data Science</strong> &rarr; <strong>2. A/B Testing &amp; Group Comparison</strong> &rarr; <strong>3. Column Profile</strong>.</p>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <label class="ls-file-label" for="labFileInput">Upload .CSV / .XLSX</label>
+        <input class="ls-file-input" id="labFileInput" type="file" accept=".csv,.xlsx,.xls,text/csv" />
+      </div>
+    </header>
+
+    <!-- SECTION 1 (TOP): STATISTICS & DATA SCIENCE -->
+    <section class="ls-card" id="statsSection">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div>
+          <strong style="font-size:15px;">1. Statistics &amp; Data Science Suite</strong>
+          <span class="ls-mono" style="font-size:11px;color:var(--ink-2);margin-left:8px;">Distribution, Percentiles, Z-Score Anomalies &amp; Pearson Correlation</span>
+        </div>
+        <select id="statsColSel" style="padding:6px 10px;border-radius:7px;border:1px solid var(--hair-strong);background:var(--paper);font-family:var(--mono);font-size:12px;"></select>
+      </div>
+
+      <div class="ls-kpi-grid" id="statsGrid"></div>
+      <div class="ls-kpi-grid" id="dsPercentilesGrid"></div>
+
+      <div class="ls-ds-grid">
+        <div class="ls-chart-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <strong style="font-size:12.5px;font-family:var(--mono);">Distribution Histogram (15 Bins)</strong>
+            <span class="ls-mono" id="histShapeTag" style="font-size:11px;color:var(--ink-2);"></span>
+          </div>
+          <div class="ls-chart-wrap"><canvas id="histChartCanvas"></canvas></div>
+        </div>
+        <div class="ls-chart-box">
+          <strong style="font-size:12.5px;font-family:var(--mono);display:block;margin-bottom:8px;">Pearson Correlation Drivers (Numeric vs Numeric)</strong>
+          <div class="ls-table-wrap">
+            <table class="ls-table">
+              <thead>
+                <tr>
+                  <th>Feature Pair</th>
+                  <th>Pearson r</th>
+                  <th>Strength &amp; Direction</th>
+                </tr>
+              </thead>
+              <tbody id="corrTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="ls-insight-box" id="statsInterpretation"></div>
+    </section>
+
+    <!-- SECTION 2 (MIDDLE): A/B TESTING & GROUP COMPARISON -->
+    <section class="ls-card" id="abSection">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div>
+          <strong style="font-size:15px;">2. A/B Hypothesis Testing &amp; Group Comparison</strong>
+          <span class="ls-mono" style="font-size:11px;color:var(--ink-2);margin-left:8px;">Welch's Two-Sample t-test, Lift %, p-Value &amp; Rank Insights</span>
+        </div>
+      </div>
+      <div class="ls-mapper">
+        <div class="ls-field">
+          <label for="abDimSel">Experiment / Group Column</label>
+          <select id="abDimSel"></select>
+        </div>
+        <div class="ls-field">
+          <label for="abGroupASel">Group A (Control / Baseline)</label>
+          <select id="abGroupASel"></select>
+        </div>
+        <div class="ls-field">
+          <label for="abGroupBSel">Group B (Variant / Challenger)</label>
+          <select id="abGroupBSel"></select>
+        </div>
+        <div class="ls-field">
+          <label for="abMetricSel">Target Metric</label>
+          <select id="abMetricSel"></select>
+        </div>
+      </div>
+      <div class="ls-kpi-grid" id="abResultGrid"></div>
+      <div class="ls-insight-box" id="abComparisonBox"></div>
+      <div class="ls-table-wrap">
+        <table class="ls-table">
+          <thead>
+            <tr>
+              <th>Group Rank</th>
+              <th>Count (n)</th>
+              <th>Mean</th>
+              <th>Total Volume</th>
+              <th>Share %</th>
+              <th>vs Baseline (A)</th>
+            </tr>
+          </thead>
+          <tbody id="abRankTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 3 (BOTTOM): COLUMN PROFILE -->
+    <section class="ls-card" id="profileSection">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <div>
+          <strong style="font-size:15px;">3. Power Query Column Profile</strong>
+          <span class="ls-mono" style="font-size:11px;color:var(--ink-2);margin-left:8px;">Schema Types, Null %, Cardinality &amp; Summary Stats</span>
+        </div>
+      </div>
+      <div class="ls-table-wrap">
+        <table class="ls-table">
+          <thead>
+            <tr>
+              <th>Column</th>
+              <th>Type</th>
+              <th>Valid %</th>
+              <th>Nulls</th>
+              <th>Unique</th>
+              <th>Min / Max / Mean (or Sample)</th>
+            </tr>
+          </thead>
+          <tbody id="colProfileBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/leakscope-samples.js?v=9"></script>
+  <script src="js/signallens-store.js?v=1"></script>
+  <script src="js/analytics-lab.js?v=1"></script>
+</body>
+</html>

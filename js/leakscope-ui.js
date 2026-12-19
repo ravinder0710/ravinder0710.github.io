@@ -1935,6 +1935,15 @@
     renderCharts(result);
     renderTable();
     renderExecutiveBrief(result, rawFiltered);
+    if (!skipFilterRebuild && window.SignalLensStore) {
+      const fullRows = getRawDataset();
+      window.SignalLensStore.saveActiveDataset({
+        name: state.customFileName || `Sample (${state.mode})`,
+        headers: state.customHeaders.length ? state.customHeaders : fullRows[0] ? Object.keys(fullRows[0]) : [],
+        rows: fullRows,
+        currency: activeCurrency,
+      });
+    }
   }
 
   if (els.toggleMoreKpisBtn) {
@@ -3459,5 +3468,17 @@ print(f"Generated {N_ROWS} dummy rows across {N_FILES} file(s) in ./{OUT_DIR}/")
   }
 
   // Boot
-  setMode(getInitialMode());
+  (async function boot() {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("source") === "store" && window.SignalLensStore) {
+      const saved = await window.SignalLensStore.loadActiveDataset();
+      if (saved && saved.rows && saved.rows.length) {
+        state.uploadedTables = [{ name: saved.name || "prd_dummy.csv", rows: saved.rows, fields: saved.headers || Object.keys(saved.rows[0]) }];
+        if (els.factPickerWrap) els.factPickerWrap.style.display = "none";
+        activateFactTable(0);
+        return;
+      }
+    }
+    setMode(getInitialMode());
+  })();
 })();

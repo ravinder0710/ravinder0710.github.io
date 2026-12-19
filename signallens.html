@@ -10,8 +10,6 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
@@ -496,6 +494,10 @@
         <h1>SignalLens</h1>
         <p>1 Engine, 3 Modes, &#8377;0 Cost &mdash; Deterministic anomaly, spend &amp; variance audit across Operations &amp; Cost, Vendor Invoices, and Retail/Personal Spend.</p>
       </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <a class="ls-btn" href="analytics-lab.html" style="text-decoration:none;">Page 2: Analytics &amp; DS Lab &nearr;</a>
+        <a class="ls-btn ls-btn-primary" href="prd-studio.html" style="text-decoration:none;">Page 3: BA &amp; PRD Studio &nearr;</a>
+      </div>
     </header>
 
     <!-- Sample Preset Switcher + CSV Upload & Studio Tools -->
@@ -519,10 +521,6 @@
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
         <button class="ls-btn" id="toggleJoinModelBtn" type="button" style="display:none;">Star Schema (1:N)</button>
-        <button class="ls-btn" id="toggleColProfileBtn" type="button">Column Profile</button>
-        <button class="ls-btn" id="toggleStatsBtn" type="button">Statistics</button>
-        <button class="ls-btn" id="toggleAbBtn" type="button">A/B Testing</button>
-        <button class="ls-btn" id="togglePrdBtn" type="button">Project Requirement Doc</button>
         <button class="ls-btn" id="resetSampleBtn" type="button" style="display:none;">Reset to Sample</button>
       </div>
 
@@ -586,128 +584,6 @@
           <button class="ls-btn ls-btn-primary" id="applyManualJoinBtn" type="button">Link 1:N Join</button>
         </div>
       </div>
-    </section>
-
-    <!-- Power Query Column Profiling Panel -->
-    <section class="ls-upload-bar" id="colProfileBar" style="display:none;flex-direction:column;align-items:stretch;gap:10px;" aria-label="Column Profiling">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-        <div>
-          <strong style="font-size:14px;">Power Query Column Profile</strong>
-          <span class="ls-mono" style="font-size:11px;color:var(--ink-2);margin-left:8px;">Schema types, null %, cardinality &amp; summary stats</span>
-        </div>
-      </div>
-      <div class="ls-table-wrap">
-        <table class="ls-table">
-          <thead>
-            <tr>
-              <th>Column</th>
-              <th>Type</th>
-              <th>Valid %</th>
-              <th>Nulls</th>
-              <th>Unique</th>
-              <th>Min / Max / Mean (or Sample)</th>
-            </tr>
-          </thead>
-          <tbody id="colProfileBody"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- Project Requirement Document (PRD) Blueprint & Dummy Data Studio -->
-    <section class="ls-upload-bar" id="prdBar" style="display:none;flex-direction:column;align-items:stretch;gap:12px;" aria-label="Project Requirement Document Analyzer">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-        <div>
-          <strong style="font-size:14px;">Project Requirement Doc &rarr; Schema, Charts &amp; 10K Dummy Data Studio</strong>
-          <span class="ls-mono" style="font-size:11px;color:var(--ink-2);margin-left:8px;">100% Browser-Side &middot; Zero API Key &middot; Client-Safe Synthetic Data</span>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <label class="ls-file-label" for="prdFileInput" style="padding:5px 10px;font-size:11px;">Upload .PDF / .DOCX / .MD / .TXT</label>
-          <input class="ls-file-input" id="prdFileInput" type="file" accept=".pdf,.doc,.docx,.md,.txt,.csv,.json,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown" />
-          <button class="ls-btn" id="prdSampleBtn" type="button" style="padding:5px 10px;font-size:11px;">Load Sample BRD</button>
-        </div>
-      </div>
-      <textarea id="prdInputText" rows="4" placeholder="Paste your BRD / PRD / client requirements here (e.g., 'Build an E-commerce & Retail dashboard tracking monthly revenue by region, city, channel, conversion funnel, customer churn, and A/B test on checkout variants...')" style="width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--hair-strong);background:var(--paper);color:var(--ink);font-family:var(--mono);font-size:12px;resize:vertical;"></textarea>
-      <div class="ls-mapper is-open" style="margin-top:0;padding-top:0;border-top:none;">
-        <div class="ls-field">
-          <label for="prdRowCount">Dummy Rows (Browser)</label>
-          <select id="prdRowCount">
-            <option value="10000" selected>10,000 rows</option>
-            <option value="25000">25,000 rows</option>
-            <option value="50000">50,000 rows</option>
-          </select>
-        </div>
-        <div class="ls-field">
-          <label for="prdTableCount">Target Files (1&ndash;100)</label>
-          <input id="prdTableCount" type="number" min="1" max="100" value="5" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid var(--hair-strong);background:var(--paper);color:var(--ink);font-family:var(--mono);font-size:12px;" />
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;">
-          <button class="ls-btn ls-btn-primary" id="analyzePrdBtn" type="button">Analyze Requirement Doc</button>
-        </div>
-      </div>
-      <div id="prdOutputWrap" style="display:none;flex-direction:column;gap:12px;">
-        <div class="ls-kpis" id="prdPlanGrid" style="margin-bottom:0;"></div>
-        <div class="ls-code-grid">
-          <div class="ls-code-card">
-            <strong class="ls-mono" style="font-size:12px;">Recommended Tables, Columns &amp; Charts</strong>
-            <pre class="ls-code-pre" id="prdSchemaBox" style="max-height:240px;"></pre>
-          </div>
-          <div class="ls-code-card">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <strong class="ls-mono" style="font-size:12px;">Python (Faker) Multi-File Generator</strong>
-              <button class="ls-btn" id="copyPrdPyBtn" type="button" style="padding:4px 10px;font-size:11px;">Copy Python Script</button>
-            </div>
-            <pre class="ls-code-pre" id="prdPyBox" style="max-height:240px;"></pre>
-          </div>
-        </div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <button class="ls-btn ls-btn-primary" id="downloadPrdCsvBtn" type="button">Download 10K Dummy CSV</button>
-          <button class="ls-btn" id="loadPrdLiveBtn" type="button">Load Dummy Data into SignalLens</button>
-        </div>
-      </div>
-    </section>
-    <section class="ls-upload-bar" id="statsBar" style="display:none;flex-direction:column;align-items:stretch;gap:12px;" aria-label="Descriptive and Inferential Statistics">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-        <div>
-          <strong style="font-size:14px;">Statistical Distribution &amp; Outlier Analysis</strong>
-          <span class="ls-mono" style="font-size:11px;color:var(--ink-2);margin-left:8px;">Mean, Median, SD, Variance, Quartiles, Skewness &amp; Tukey IQR Outliers</span>
-        </div>
-        <div class="ls-field" style="min-width:200px;">
-          <label for="statsColSel">Numeric Metric</label>
-          <select id="statsColSel"></select>
-        </div>
-      </div>
-      <div class="ls-kpis" id="statsGrid" style="margin-bottom:0;"></div>
-      <div id="statsInterpretation" class="ls-mono" style="font-size:12px;color:var(--ink);padding:10px 12px;background:var(--paper);border:1px solid var(--hair);border-radius:8px;"></div>
-    </section>
-
-    <!-- A/B Testing Workbench Panel -->
-    <section class="ls-upload-bar" id="abBar" style="display:none;flex-direction:column;align-items:stretch;gap:12px;" aria-label="A/B Hypothesis Testing">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-        <div>
-          <strong style="font-size:14px;">A/B Hypothesis Testing (Welch&apos;s t-Test)</strong>
-          <span class="ls-mono" style="font-size:11px;color:var(--ink-2);margin-left:8px;">Compare Control (A) vs Variant (B) for Statistical Significance (p &lt; 0.05)</span>
-        </div>
-      </div>
-      <div class="ls-mapper is-open" style="margin-top:0;padding-top:0;border-top:none;">
-        <div class="ls-field">
-          <label for="abDimSel">Split Dimension</label>
-          <select id="abDimSel"></select>
-        </div>
-        <div class="ls-field">
-          <label for="abGroupASel">Group A (Control)</label>
-          <select id="abGroupASel"></select>
-        </div>
-        <div class="ls-field">
-          <label for="abGroupBSel">Group B (Variant)</label>
-          <select id="abGroupBSel"></select>
-        </div>
-        <div class="ls-field">
-          <label for="abMetricSel">Target Metric</label>
-          <select id="abMetricSel"></select>
-        </div>
-      </div>
-      <div class="ls-kpis" id="abResultGrid" style="margin-bottom:0;"></div>
-      <div id="abVerdictBox" class="ls-mono" style="font-size:12px;padding:10px 12px;border-radius:8px;border:1px solid var(--hair);"></div>
     </section>
 
     <!-- Dynamic Multi-Column Slicers (Auto-detected from CSV / Sample) -->
@@ -1000,6 +876,7 @@
 
   <script src="js/leakscope-samples.js?v=9"></script>
   <script src="js/leakscope-engine.js?v=9"></script>
-  <script src="js/leakscope-ui.js?v=19"></script>
+  <script src="js/signallens-store.js?v=1"></script>
+  <script src="js/leakscope-ui.js?v=20"></script>
 </body>
 </html>
