@@ -631,6 +631,7 @@ print(f"Generated {N_ROWS} dummy rows across {N_FILES} file(s) in ./{OUT_DIR}/")
         entityCol: lastPrdBlueprint.entityName,
         amountCol: lastPrdBlueprint.metricName,
         statusCol: "Status_Flag",
+        isCustom: true,
       });
     }
     window.location.href = targetUrl;

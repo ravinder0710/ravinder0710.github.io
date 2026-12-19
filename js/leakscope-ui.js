@@ -1964,10 +1964,10 @@
     renderCharts(result);
     renderTable();
     renderExecutiveBrief(result, rawFiltered);
-    if (!skipFilterRebuild && window.SignalLensStore) {
+    if (!skipFilterRebuild && state.rawCustomRows && window.SignalLensStore) {
       const fullRows = getRawDataset();
       window.SignalLensStore.saveActiveDataset({
-        name: state.customFileName || `Sample (${state.mode})`,
+        name: state.customFileName || `Dataset`,
         headers: state.customHeaders.length ? state.customHeaders : fullRows[0] ? Object.keys(fullRows[0]) : [],
         rows: fullRows,
         currency: activeCurrency,
@@ -1978,6 +1978,7 @@
           fields: t.fields || [],
           rowCount: t.rows ? t.rows.length : 0,
         })),
+        isCustom: true,
       });
     }
   }
@@ -2409,6 +2410,9 @@
     els.mapper.classList.remove("is-open");
     els.resetBtn.style.display = "none";
     els.sourceTag.textContent = "Source: Built-in Sample Dataset";
+    if (window.SignalLensStore && window.SignalLensStore.clearActiveDataset) {
+      window.SignalLensStore.clearActiveDataset();
+    }
     runAndRender();
     showToast("Reset to built-in sample dataset.");
   });
@@ -3453,14 +3457,17 @@ print(f"Generated {N_ROWS} dummy rows across {N_FILES} file(s) in ./{OUT_DIR}/")
     });
   }
 
-  // Boot
+  // Boot: automatically restore last uploaded/generated dataset across Page 1 <-> Page 2 <-> Page 3
   (async function boot() {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("source") === "store" && window.SignalLensStore) {
+    if (window.SignalLensStore) {
       const saved = await window.SignalLensStore.loadActiveDataset();
-      if (saved && saved.rows && saved.rows.length) {
-        state.uploadedTables = [{ name: saved.name || "prd_dummy.csv", rows: saved.rows, fields: saved.headers || Object.keys(saved.rows[0]) }];
+      if (saved && saved.isCustom && saved.rows && saved.rows.length) {
+        state.uploadedTables = [{ name: saved.name || "Restored_Dataset.csv", rows: saved.rows, fields: saved.headers || Object.keys(saved.rows[0]) }];
         if (els.factPickerWrap) els.factPickerWrap.style.display = "none";
+        if (els.toggleJoinModelBtn && saved.tablesMeta && saved.tablesMeta.length > 1) {
+          els.toggleJoinModelBtn.style.display = "inline-flex";
+          els.toggleJoinModelBtn.textContent = `Star Schema (1:N · ${(saved.relations || []).length}) ↗`;
+        }
         activateFactTable(0);
         return;
       }

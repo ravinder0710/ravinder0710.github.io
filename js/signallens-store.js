@@ -47,6 +47,7 @@
             factName: payload.factName || "",
             relations: payload.relations || [],
             tablesMeta: payload.tablesMeta || [],
+            isCustom: Boolean(payload.isCustom),
             savedAt: Date.now(),
           },
           ACTIVE_KEY
@@ -85,8 +86,23 @@
     }
   }
 
+  async function clearActiveDataset() {
+    try {
+      const db = await openDB();
+      return await new Promise((resolve) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).delete(ACTIVE_KEY);
+        tx.oncomplete = () => { db.close(); resolve(true); };
+        tx.onerror = () => { db.close(); resolve(false); };
+      });
+    } catch {
+      return false;
+    }
+  }
+
   global.SignalLensStore = {
     saveActiveDataset,
     loadActiveDataset,
+    clearActiveDataset,
   };
 })(window);

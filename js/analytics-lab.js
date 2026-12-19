@@ -587,6 +587,7 @@
           rows: workingRows,
           currency: activeCurrency,
           factName: fact.name,
+          isCustom: true,
         });
       }
     });
