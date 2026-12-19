@@ -528,58 +528,69 @@ print(f"Generated {N_ROWS} dummy rows across {N_FILES} file(s) in ./{OUT_DIR}/")
   }
 
   if (els.prdFileInput && els.prdInputText) {
-    els.prdFileInput.addEventListener("change", async (e) => {
-      const f = e.target.files && e.target.files[0];
-      if (!f) return;
+    const extractDocText = async (f) => {
       const lower = f.name.toLowerCase();
-      els.prdInputText.value = `Extracting text from ${f.name}...`;
-      try {
-        if (lower.endsWith(".pdf")) {
-          if (typeof pdfjsLib === "undefined") throw new Error("PDF.js library failed to load.");
-          if (pdfjsLib.GlobalWorkerOptions) {
-            pdfjsLib.GlobalWorkerOptions.workerSrc =
-              "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-          }
-          const buf = await f.arrayBuffer();
-          const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
-          const pages = [];
-          for (let p = 1; p <= pdf.numPages; p++) {
-            const page = await pdf.getPage(p);
-            const content = await page.getTextContent();
-            pages.push(content.items.map((it) => it.str).join(" "));
-          }
-          els.prdInputText.value = pages.join("\n\n").trim();
-        } else if (lower.endsWith(".docx")) {
-          if (typeof mammoth === "undefined") throw new Error("Mammoth DOCX library failed to load.");
-          const buf = await f.arrayBuffer();
-          const res = await mammoth.extractRawText({ arrayBuffer: buf });
-          els.prdInputText.value = (res.value || "").trim();
-        } else if (lower.endsWith(".doc")) {
-          const buf = await f.arrayBuffer();
-          const bytes = new Uint8Array(buf);
-          let out = "";
-          let run = "";
-          for (let i = 0; i < bytes.length; i++) {
-            const c = bytes[i];
-            if ((c >= 32 && c <= 126) || c === 9 || c === 10 || c === 13) {
-              run += String.fromCharCode(c);
-            } else {
-              if (run.length >= 6) out += run + " ";
-              run = "";
-            }
-          }
-          if (run.length >= 6) out += run;
-          els.prdInputText.value = out.replace(/\s{2,}/g, " ").trim() || "";
-        } else {
-          els.prdInputText.value = await f.text();
+      if (lower.endsWith(".pdf")) {
+        if (typeof pdfjsLib === "undefined") throw new Error("PDF.js library failed to load.");
+        if (pdfjsLib.GlobalWorkerOptions) {
+          pdfjsLib.GlobalWorkerOptions.workerSrc =
+            "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
         }
+        const buf = await f.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+        const pages = [];
+        for (let p = 1; p <= pdf.numPages; p++) {
+          const page = await pdf.getPage(p);
+          const content = await page.getTextContent();
+          pages.push(content.items.map((it) => it.str).join(" "));
+        }
+        return pages.join("\n\n").trim();
+      }
+      if (lower.endsWith(".docx")) {
+        if (typeof mammoth === "undefined") throw new Error("Mammoth DOCX library failed to load.");
+        const buf = await f.arrayBuffer();
+        const res = await mammoth.extractRawText({ arrayBuffer: buf });
+        return (res.value || "").trim();
+      }
+      if (lower.endsWith(".doc")) {
+        const buf = await f.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let out = "";
+        let run = "";
+        for (let i = 0; i < bytes.length; i++) {
+          const c = bytes[i];
+          if ((c >= 32 && c <= 126) || c === 9 || c === 10 || c === 13) {
+            run += String.fromCharCode(c);
+          } else {
+            if (run.length >= 6) out += run + " ";
+            run = "";
+          }
+        }
+        if (run.length >= 6) out += run;
+        return out.replace(/\s{2,}/g, " ").trim();
+      }
+      return (await f.text()).trim();
+    };
+
+    els.prdFileInput.addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      els.prdInputText.value = `Extracting text from ${files.length} document(s)...`;
+      try {
+        const parts = await Promise.all(
+          files.map(async (f) => {
+            const txt = await extractDocText(f);
+            return files.length > 1 ? `=== ${f.name} ===\n${txt}` : txt;
+          })
+        );
+        els.prdInputText.value = parts.filter(Boolean).join("\n\n").trim();
         if (els.prdInputText.value) {
           runPrdAnalysis();
-          showToast(`Parsed ${f.name} (${els.prdInputText.value.length.toLocaleString("en-US")} chars)`);
+          showToast(`Parsed ${files.length} doc(s) (${els.prdInputText.value.length.toLocaleString("en-US")} chars)`);
         }
       } catch (err) {
         els.prdInputText.value = "";
-        showToast(`Could not read ${f.name}: ${err && err.message ? err.message : "Unsupported format"}`);
+        showToast(`Could not read document(s): ${err && err.message ? err.message : "Unsupported format"}`);
       }
     });
   }
