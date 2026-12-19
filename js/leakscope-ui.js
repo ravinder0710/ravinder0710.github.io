@@ -1406,15 +1406,111 @@
       .join("");
   }
 
-  function renderStar(star) {
-    if (!star) return "";
-    const parts = [
-      ["Situation", star.situation],
-      ["Task", star.task],
-      ["Action", star.action],
-      ["Result", star.result],
+  function renderExecutiveBrief(result, rawFiltered) {
+    const rows = rawFiltered || [];
+    const rowCount = rows.length || 1;
+    const sym = result.currency || "$";
+    const amtCol = state.rawCustomRows
+      ? els.mapAmount.value
+      : result.mode === "finance"
+      ? "total_amount"
+      : result.mode === "consumer"
+      ? "total_spend"
+      : "cost_usd";
+    const entCol = state.rawCustomRows
+      ? els.mapEntity.value
+      : result.mode === "finance"
+      ? "vendor"
+      : result.mode === "consumer"
+      ? "item"
+      : "service";
+    const dateCol = state.rawCustomRows
+      ? els.mapDate.value
+      : result.mode === "consumer"
+      ? "timestamp"
+      : "date";
+
+    let totalVal = 0;
+    const entMap = new Map();
+    const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const dayTotals = [0, 0, 0, 0, 0, 0, 0];
+
+    rows.forEach((r) => {
+      const v = toNumeric(r[amtCol]) || 0;
+      totalVal += v;
+      const ent = String(r[entCol] || "Unknown").trim();
+      entMap.set(ent, (entMap.get(ent) || 0) + v);
+      const d = new Date(String(r[dateCol] || "").replace(" ", "T"));
+      if (!Number.isNaN(d.getTime())) dayTotals[d.getDay()] += v;
+    });
+
+    const sortedEnts = Array.from(entMap.entries()).sort((a, b) => b[1] - a[1]);
+    const topEnt = sortedEnts[0];
+    const topShare = topEnt && totalVal > 0 ? ((topEnt[1] / totalVal) * 100).toFixed(1) : "0";
+    const bottomEnt = sortedEnts.length > 1 ? sortedEnts[sortedEnts.length - 1] : null;
+
+    let peakDay = 0;
+    dayTotals.forEach((v, i) => {
+      if (v > dayTotals[peakDay]) peakDay = i;
+    });
+    const peakDayPct = totalVal > 0 ? ((dayTotals[peakDay] / totalVal) * 100).toFixed(1) : "0";
+
+    const ts = result.timeSeries || [];
+    let trendDesc = "stable across the observed period";
+    if (ts.length >= 2) {
+      const mid = Math.floor(ts.length / 2);
+      const h1 = ts.slice(0, mid).reduce((s, p) => s + p.value, 0);
+      const h2 = ts.slice(mid).reduce((s, p) => s + p.value, 0);
+      if (h1 > 0) {
+        const pct = ((h2 - h1) / h1) * 100;
+        trendDesc =
+          pct >= 5
+            ? `trending upward (+${pct.toFixed(1)}% in the second half)`
+            : pct <= -5
+            ? `declining (${pct.toFixed(1)}% vs prior half)`
+            : `steady (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}% variance)`;
+      }
+    }
+
+    const flagged = result.flagged || [];
+    const highCnt = flagged.filter((f) => f.severity === "HIGH").length;
+    const medCnt = flagged.filter((f) => f.severity === "MEDIUM").length;
+    const totalRiskVal = Number(String(result.kpis[1]?.value || "0").replace(/[^0-9.-]/g, "")) || 0;
+    const riskPct = totalVal > 0 ? ((totalRiskVal / totalVal) * 100).toFixed(1) : "0";
+    const topDriver = result.breakdown && result.breakdown[0] ? result.breakdown[0].label : topEnt ? topEnt[0] : "N/A";
+
+    const fmtCompact = (n) => {
+      if (n >= 1e9) return `${sym}${(n / 1e9).toFixed(1).replace(/\.0$/, "")}B`;
+      if (n >= 1e6) return `${sym}${(n / 1e6).toFixed(1).replace(/\.0$/, "")}M`;
+      if (n >= 1e3) return `${sym}${(n / 1e3).toFixed(1).replace(/\.0$/, "")}K`;
+      return `${sym}${Math.round(n).toLocaleString("en-US")}`;
+    };
+
+    const sourceName = state.customFileName || `SignalLens (${result.mode})`;
+    const keyFindings = `Audited ${rows.length.toLocaleString("en-US")} records totaling ${fmtCompact(totalVal)} across ${sortedEnts.length} ${prettyLabel(entCol)} segments. "${topEnt ? topEnt[0] : "N/A"}" leads at ${topShare}% share (${fmtCompact(topEnt ? topEnt[1] : 0)}), while ${dayNames[peakDay]} is the peak activity day (${peakDayPct}%). Overall ${prettyLabel(amtCol)} is ${trendDesc}.`;
+
+    const riskSignals = flagged.length
+      ? `Flagged ${flagged.length.toLocaleString("en-US")} exceptions (${highCnt} HIGH, ${medCnt} MEDIUM) representing ${fmtCompact(totalRiskVal)} (${riskPct}% of total volume). Primary variance driver: "${topDriver}".`
+      : `Zero threshold anomalies or duplicate risks detected across ${rows.length.toLocaleString("en-US")} records — metrics remain within normal baseline variance.`;
+
+    const concentrationNote =
+      Number(topShare) >= 45
+        ? `High concentration risk: "${topEnt ? topEnt[0] : ""}" accounts for ${topShare}% of total volume, creating single-segment dependency.`
+        : sortedEnts.length > 1
+        ? `Balanced distribution across ${sortedEnts.length} segments, with "${bottomEnt ? bottomEnt[0] : ""}" trailing at ${fmtCompact(bottomEnt ? bottomEnt[1] : 0)}.`
+        : `Single-segment dataset audited; slice by secondary dimensions (region, tier, status) to isolate sub-group drivers.`;
+    const conclusion = `${concentrationNote} ${Number(riskPct) >= 20 ? `With ${riskPct}% variance above baseline, tightening threshold controls on "${topDriver}" offers immediate optimization.` : `Operational variance is contained at ${riskPct}%, indicating healthy baseline predictability.`}`;
+
+    const actions = `1) Audit top HIGH-severity "${topDriver}" records in the table above. 2) Benchmark "${topEnt ? topEnt[0] : "top segment"}" against ${bottomEnt ? `"${bottomEnt[0]}"` : "peers"} to replicate efficiency or cap overspend. 3) Export the filtered CSV report for stakeholder review and set alerts for ${dayNames[peakDay]} peak spikes.`;
+
+    const cards = [
+      ["Key Findings (What Happened)", keyFindings],
+      ["Risk & Variance Signals", riskSignals],
+      ["Strategic Conclusion (So What?)", conclusion],
+      ["Recommended Next Actions", actions],
     ];
-    els.starGrid.innerHTML = parts
+
+    els.starGrid.innerHTML = cards
       .map(
         ([title, text]) => `
         <div class="ls-star-item">
@@ -1423,6 +1519,14 @@
         </div>`
       )
       .join("");
+
+    result.summaryText = [
+      `SignalLens Executive Report — ${sourceName}`,
+      `1. Key Findings: ${keyFindings}`,
+      `2. Risk & Variance: ${riskSignals}`,
+      `3. Conclusion: ${conclusion}`,
+      `4. Next Actions: ${actions}`,
+    ].join("\n\n");
   }
 
   function detectCurrency(rawRows, amountCol, mode) {
@@ -1523,7 +1627,7 @@
     renderKPIs(result);
     renderCharts(result);
     renderTable();
-    renderStar(result.starStory);
+    renderExecutiveBrief(result, rawFiltered);
   }
 
   if (els.toggleMoreKpisBtn) {
