@@ -100,6 +100,17 @@
       .replace(/\b\w/g, (c) => c.toUpperCase());
   }
 
+  function toNumeric(v) {
+    if (v === null || v === undefined || v === "" || typeof v === "boolean") return null;
+    if (typeof v === "number") return Number.isFinite(v) ? v : null;
+    const s = String(v).trim();
+    if (!s || isDateLike(s)) return null;
+    const cleaned = s.replace(/[^0-9.-]/g, "");
+    if (!cleaned || cleaned === "-" || cleaned === ".") return null;
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : null;
+  }
+
   function showToast(msg) {
     els.toast.textContent = msg;
     setTimeout(() => {
@@ -152,7 +163,7 @@
       if (!vals.length) return;
 
       const dateRatio = vals.filter(isDateLike).length / vals.length;
-      const numRatio = vals.filter((v) => typeof v === "number" && Number.isFinite(v)).length / vals.length;
+      const numRatio = vals.filter((v) => toNumeric(v) !== null).length / vals.length;
       const uniqueCount = new Set(rows.slice(0, 500).map((r) => String(r[h] ?? ""))).size;
       const idName = isIdColumnName(h);
 
@@ -357,7 +368,7 @@
     let maxVal = 0;
     const entTotals = new Map();
     rawFiltered.forEach((r) => {
-      const v = Number(r[amtCol]) || 0;
+      const v = toNumeric(r[amtCol]) || 0;
       totalNumeric += v;
       if (v > maxVal) maxVal = v;
       const ent = String(r[entCol] || "Unknown").trim();
@@ -463,7 +474,7 @@
     const extraCols = keys.filter((k) => {
       if (k === amtCol || isIdColumnName(k)) return false;
       const sampleVals = rawFiltered.slice(0, 30).map((r) => r[k]).filter((v) => v !== null && v !== undefined && v !== "");
-      return sampleVals.length && sampleVals.every((v) => typeof v === "number" && Number.isFinite(v));
+      return sampleVals.length && sampleVals.every((v) => toNumeric(v) !== null);
     });
 
     if (extraCols.length) {
@@ -472,7 +483,7 @@
         .slice(0, 6)
         .map((col) => {
           const isRateOrPrice = /(price|rate|pct|percent|avg|ratio)/i.test(col);
-          const sum = rawFiltered.reduce((acc, r) => acc + (Number(r[col]) || 0), 0);
+          const sum = rawFiltered.reduce((acc, r) => acc + (toNumeric(r[col]) || 0), 0);
           const avg = sum / rowCount;
           const label = isRateOrPrice ? `Avg ${prettyLabel(col)}` : `Total ${prettyLabel(col)}`;
           const valDisplay = isRateOrPrice
@@ -600,7 +611,7 @@
     const catMap = new Map();
     filteredRaw.forEach((r) => {
       const k = String(r[catCol] || "Other").trim();
-      catMap.set(k, (catMap.get(k) || 0) + (Number(r[amtCol]) || 1));
+      catMap.set(k, (catMap.get(k) || 0) + (toNumeric(r[amtCol]) || 1));
     });
     const catSorted = Array.from(catMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 7);
 
@@ -636,7 +647,7 @@
     const alertPts = [];
     const flaggedRows = result.flagged || [];
     filteredRaw.slice(0, 400).forEach((r, idx) => {
-      const y = Number(r[amtCol]) || 0;
+      const y = toNumeric(r[amtCol]) || 0;
       const dStr = String(
         r[state.rawCustomRows ? els.mapDate.value : result.mode === "consumer" ? "timestamp" : "date"] || ""
       ).slice(0, 10);
@@ -713,7 +724,7 @@
       const gMap = new Map();
       filteredRaw.forEach((r) => {
         const key = String(r[geoCol] || "Unknown").trim();
-        gMap.set(key, (gMap.get(key) || 0) + (Number(r[amtCol]) || 1));
+        gMap.set(key, (gMap.get(key) || 0) + (toNumeric(r[amtCol]) || 1));
       });
       const gSorted = Array.from(gMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 10);
       els.geoTitle.textContent = isTrueGeo
@@ -839,7 +850,7 @@
     const pMap = new Map();
     filteredRaw.forEach((r) => {
       const k = String(r[entColKey] || "Unknown").trim();
-      pMap.set(k, (pMap.get(k) || 0) + (Number(r[amtCol]) || 1));
+      pMap.set(k, (pMap.get(k) || 0) + (toNumeric(r[amtCol]) || 1));
     });
     const pSorted = Array.from(pMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
     els.paretoTitle.textContent = `Top ${prettyLabel(entColKey)} by Value (${result.currency || "$"})`;
@@ -898,13 +909,13 @@
       let displayRaw = filteredRaw;
       if (state.tableView === "top10") {
         displayRaw = [...filteredRaw]
-          .sort((a, b) => (Number(b[amtCol]) || 0) - (Number(a[amtCol]) || 0))
+          .sort((a, b) => (toNumeric(b[amtCol]) || 0) - (toNumeric(a[amtCol]) || 0))
           .slice(0, 10);
         els.showMoreBtn.style.display = "none";
         els.tableCountTag.textContent = `Top ${displayRaw.length} by ${prettyLabel(amtCol)} (out of ${filteredRaw.length})`;
       } else if (state.tableView === "bottom10") {
         displayRaw = [...filteredRaw]
-          .sort((a, b) => (Number(a[amtCol]) || 0) - (Number(b[amtCol]) || 0))
+          .sort((a, b) => (toNumeric(a[amtCol]) || 0) - (toNumeric(b[amtCol]) || 0))
           .slice(0, 10);
         els.showMoreBtn.style.display = "none";
         els.tableCountTag.textContent = `Bottom ${displayRaw.length} by ${prettyLabel(amtCol)} (out of ${filteredRaw.length})`;
@@ -1078,8 +1089,12 @@
       }
     }
 
-    const geoCol = keys.find((k) => /(region|country|city|state|location)/i.test(k));
+    const geoCol = keys.find((k) => /(region|country|city|state|location|branch|outlet|restaurant)/i.test(k));
     if (geoCol) {
+      const hasMalaysia = sample.some((r) =>
+        /(malaysia|kuala lumpur|\bkl\b|klang|subang|puchong|cheras)/i.test(String(r[geoCol] || ""))
+      );
+      if (hasMalaysia) return "RM";
       const hasIndia = sample.some((r) =>
         /(india|delhi|mumbai|bengaluru|bangalore|jaipur|hyderabad|pune|chennai|alwar|gurgaon|gurugram|noida)/i.test(
           String(r[geoCol] || "")
