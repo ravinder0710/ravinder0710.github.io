@@ -789,12 +789,54 @@
     if (state.dayChart) state.dayChart.destroy();
     if (state.paretoChart) state.paretoChart.destroy();
 
-    const labels = result.timeSeries.map((p) => p.date);
-    const values = result.timeSeries.map((p) => p.value);
-    const pointColors = result.timeSeries.map((p) =>
-      p.hasAnomaly ? "#a03f20" : "#2f5d50"
-    );
-    const pointRadii = result.timeSeries.map((p) => (p.hasAnomaly ? 6 : 2.5));
+    // Build Dynamic Monthly (if >=3 months) or Daily curve
+    const dateColKeyTrend = state.rawCustomRows
+      ? els.mapDate.value
+      : result.mode === "consumer"
+      ? "timestamp"
+      : "date";
+    const parsedTrend = [];
+    const monthSet = new Set();
+    filteredRaw.forEach((r) => {
+      const rawD = String(r[dateColKeyTrend] || "").trim();
+      const d = new Date(rawD.includes(" ") && !rawD.includes("T") ? rawD.replace(" ", "T") : rawD);
+      if (!Number.isNaN(d.getTime())) {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        const ym = `${y}-${m}`;
+        monthSet.add(ym);
+        parsedTrend.push({ ym, ymd: `${ym}-${day}`, val: toNumeric(r[amtCol]) || 0 });
+      }
+    });
+
+    const useMonthly = monthSet.size >= 3;
+    let labels = [];
+    let values = [];
+    let pointColors = [];
+    let pointRadii = [];
+
+    if (useMonthly && parsedTrend.length) {
+      const byMonth = new Map();
+      parsedTrend.forEach((p) => byMonth.set(p.ym, (byMonth.get(p.ym) || 0) + p.val));
+      const sortedMonths = Array.from(byMonth.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+      const monthAvg =
+        sortedMonths.reduce((s, [, v]) => s + v, 0) / (sortedMonths.length || 1);
+      const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      labels = sortedMonths.map(([ym]) => {
+        const [yy, mm] = ym.split("-");
+        return `${monthNames[Number(mm) - 1] || mm} '${yy.slice(-2)}`;
+      });
+      values = sortedMonths.map(([, v]) => Math.round(v * 100) / 100);
+      pointColors = values.map((v) => (v > monthAvg * 1.25 ? "#a03f20" : "#2f5d50"));
+      pointRadii = values.map((v) => (v > monthAvg * 1.25 ? 6 : 4));
+      els.trendTitle.textContent = `Monthly ${prettyLabel(amtCol)} Trend (${sym})`;
+    } else {
+      labels = result.timeSeries.map((p) => p.date);
+      values = result.timeSeries.map((p) => p.value);
+      pointColors = result.timeSeries.map((p) => (p.hasAnomaly ? "#a03f20" : "#2f5d50"));
+      pointRadii = result.timeSeries.map((p) => (p.hasAnomaly ? 6 : 3));
+    }
 
     state.trendChart = new Chart(els.trendCanvas, {
       type: "line",
@@ -802,15 +844,16 @@
         labels,
         datasets: [
           {
-            label: result.metricLabel,
+            label: prettyLabel(amtCol),
             data: values,
             borderColor: "#26231c",
-            backgroundColor: "rgba(38, 35, 28, 0.08)",
-            borderWidth: 2,
-            tension: 0.25,
+            backgroundColor: "rgba(47, 93, 80, 0.10)",
+            borderWidth: 2.5,
+            tension: 0.38,
             fill: true,
             pointBackgroundColor: pointColors,
-            pointBorderColor: pointColors,
+            pointBorderColor: "#fbf9f4",
+            pointBorderWidth: 1.5,
             pointRadius: pointRadii,
             pointHoverRadius: 7,
           },
@@ -821,12 +864,12 @@
         maintainAspectRatio: false,
         plugins: { legend: { display: false } },
         scales: {
-          x: { ticks: { maxTicksLimit: 8, color: "#5c564a" }, grid: { display: false } },
+          x: { ticks: { maxTicksLimit: 12, color: "#5c564a" }, grid: { display: false } },
           y: {
             beginAtZero: true,
             ticks: {
               color: "#5c564a",
-              callback: (v) => `${result.currency || "$"}${Number(v).toLocaleString("en-US")}`,
+              callback: (v) => `${sym}${Number(v).toLocaleString("en-US")}`,
             },
             grid: { color: "rgba(38,35,28,0.08)" },
           },
