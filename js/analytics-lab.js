@@ -542,6 +542,7 @@
       const headerSet = new Set(fact.fields);
       const used = new Set([fact]);
       let joinedCount = 0;
+      const relations = [];
 
       for (let pass = 0; pass < 2; pass++) {
         let joinedPass = 0;
@@ -554,9 +555,11 @@
           const dimKey = keyCand.find((k) => /(id|key|code)$/i.test(k.trim())) || keyCand[0];
           const factKey = curNorm.get(normKey(dimKey));
           const lookup = new Map();
+          let nonEmpty = 0;
           dim.rows.forEach((dr) => {
             const kv = dr[dimKey];
             if (kv !== null && kv !== undefined && kv !== "") {
+              nonEmpty++;
               const nk = String(kv).trim().toLowerCase();
               if (!lookup.has(nk)) lookup.set(nk, dr);
             }
@@ -564,13 +567,29 @@
           const curLow = new Set(Array.from(headerSet).map((h) => h.toLowerCase()));
           const dimFields = dim.fields.filter((f) => normKey(f) !== normKey(dimKey) && f !== "_source_file" && !curLow.has(f.toLowerCase()));
           if (!lookup.size || !dimFields.length) return;
+          let matched = 0;
           workingRows.forEach((wr) => {
             const kv = wr[factKey];
             if (kv === null || kv === undefined || kv === "") return;
             const m = lookup.get(String(kv).trim().toLowerCase());
-            if (m) dimFields.forEach((df) => { wr[df] = m[df]; });
+            if (m) {
+              matched++;
+              dimFields.forEach((df) => { wr[df] = m[df]; });
+            }
           });
           dimFields.forEach((df) => headerSet.add(df));
+          relations.push({
+            dimName: dim.name,
+            factName: fact.name,
+            dimKey,
+            factKey,
+            cardinality: lookup.size === nonEmpty ? "1:N" : "1:N (Deduped)",
+            matchedRows: matched,
+            totalFactRows: workingRows.length,
+            matchPct: workingRows.length ? Math.round((matched / workingRows.length) * 1000) / 10 : 0,
+            addedCols: dimFields.length,
+            isManual: false,
+          });
           used.add(dim);
           joinedCount++;
           joinedPass++;
@@ -587,6 +606,8 @@
           rows: workingRows,
           currency: activeCurrency,
           factName: fact.name,
+          relations,
+          tablesMeta: tables.map((t) => ({ name: t.name, fields: t.fields, rowCount: t.rows.length })),
           isCustom: true,
         });
       }
