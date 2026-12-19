@@ -336,28 +336,91 @@
       : result.mode === "consumer"
       ? "total_spend"
       : "cost_usd";
+    const entCol = state.rawCustomRows
+      ? els.mapEntity.value
+      : result.mode === "finance"
+      ? "vendor"
+      : result.mode === "consumer"
+      ? "item"
+      : "service";
 
     let totalNumeric = 0;
     let maxVal = 0;
+    const entTotals = new Map();
     rawFiltered.forEach((r) => {
       const v = Number(r[amtCol]) || 0;
       totalNumeric += v;
       if (v > maxVal) maxVal = v;
+      const ent = String(r[entCol] || "Unknown").trim();
+      entTotals.set(ent, (entTotals.get(ent) || 0) + v);
     });
+
     const avgVal = totalNumeric / rowCount;
+    const topSeg = Array.from(entTotals.entries()).sort((a, b) => b[1] - a[1])[0];
+    const topSegShare =
+      topSeg && totalNumeric > 0 ? ((topSeg[1] / totalNumeric) * 100).toFixed(1) + "%" : "0%";
+
+    // Period-over-Period Growth (2nd half of time series vs 1st half)
+    const ts = result.timeSeries || [];
+    let growthStr = "N/A";
+    let growthSub = "Single period";
+    if (ts.length >= 2) {
+      const mid = Math.floor(ts.length / 2);
+      const firstHalf = ts.slice(0, mid).reduce((s, p) => s + p.value, 0);
+      const secondHalf = ts.slice(mid).reduce((s, p) => s + p.value, 0);
+      if (firstHalf > 0) {
+        const g = ((secondHalf - firstHalf) / firstHalf) * 100;
+        growthStr = `${g >= 0 ? "+" : ""}${g.toFixed(1)}%`;
+        growthSub = g >= 0 ? "Upward trend vs prior half" : "Downward trend vs prior half";
+      }
+    }
+
+    const totalRiskVal = Number(String(result.kpis[1]?.value || "0").replace(/[^0-9.-]/g, "")) || 0;
+    const riskSharePct = totalNumeric > 0 ? ((totalRiskVal / totalNumeric) * 100).toFixed(1) + "%" : "0%";
     const anomRate = ((result.flagged.length / rowCount) * 100).toFixed(1) + "%";
+    const highCount = (result.flagged || []).filter((f) => f.severity === "HIGH").length;
+    const medCount = (result.flagged || []).filter((f) => f.severity === "MEDIUM").length;
+
+    const volumeLabel =
+      result.mode === "finance"
+        ? "Total Audited Spend"
+        : result.mode === "consumer"
+        ? "Total Transaction Value"
+        : "Total Revenue / Volume";
 
     const sixKpis = [
-      ...result.kpis,
       {
-        label: "Avg Value / Record",
-        value: `${sym}${Math.round(avgVal).toLocaleString("en-US")}`,
-        sub: `Peak single row: ${sym}${Math.round(maxVal).toLocaleString("en-US")}`,
+        label: volumeLabel,
+        value: `${sym}${Math.round(totalNumeric).toLocaleString("en-US")}`,
+        sub: `${rawFiltered.length.toLocaleString("en-US")} records · ${entTotals.size} segments`,
       },
       {
-        label: "Flagged Rate %",
+        label: "Average Transaction Value",
+        value: `${sym}${Math.round(avgVal).toLocaleString("en-US")}`,
+        sub: `Peak single record: ${sym}${Math.round(maxVal).toLocaleString("en-US")}`,
+      },
+      {
+        label: "Top Performing Segment",
+        value: topSeg ? topSeg[0] : "N/A",
+        sub: topSeg
+          ? `${sym}${Math.round(topSeg[1]).toLocaleString("en-US")} (${topSegShare} share)`
+          : "No segment data",
+      },
+      {
+        label: "Period-over-Period Trend",
+        value: growthStr,
+        sub: growthSub,
+      },
+      {
+        label: "Optimization Opportunity",
+        value: result.kpis[1]?.value || `${sym}0`,
+        sub: `${riskSharePct} variance / at-risk value`,
+        highlight: totalRiskVal > 0,
+      },
+      {
+        label: "Exception / Outlier Rate",
         value: anomRate,
-        sub: `${result.flagged.length} of ${rawFiltered.length} rows`,
+        sub: `${highCount} Critical · ${medCount} Moderate`,
       },
     ];
 
