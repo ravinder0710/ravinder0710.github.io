@@ -220,13 +220,33 @@
     runAndRender();
   }
 
+  function parseSmartDate(val) {
+    if (!val) return null;
+    const s = String(val).trim();
+    if (!s) return null;
+    // Handle DD-MM-YYYY or DD/MM/YYYY
+    const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:\s+(.*))?$/);
+    if (dmy) {
+      const p1 = Number(dmy[1]);
+      const p2 = Number(dmy[2]);
+      const yr = Number(dmy[3]);
+      const day = p1 > 12 ? p1 : p2 > 12 ? p2 : p1;
+      const mon = p1 > 12 ? p2 : p2 > 12 ? p1 : p2;
+      const dt = new Date(yr, mon - 1, day);
+      if (!Number.isNaN(dt.getTime())) return dt;
+    }
+    const iso = s.includes(" ") && !s.includes("T") ? s.replace(" ", "T") : s;
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
   function isDateLike(val) {
     if (val === null || val === undefined || typeof val === "number" || typeof val === "boolean") {
       return false;
     }
     const s = String(val).trim();
     if (s.length < 6 || /^\d+$/.test(s)) return false;
-    return !Number.isNaN(Date.parse(s)) && /[-/:T]/.test(s);
+    return parseSmartDate(s) !== null && /[-/:T]/.test(s);
   }
 
   function isIdColumnName(name) {
@@ -884,9 +904,8 @@
     const monthSet = new Set();
     const yearSet = new Set();
     filteredRaw.forEach((r) => {
-      const rawD = String(r[dateColKeyTrend] || "").trim();
-      const d = new Date(rawD.includes(" ") && !rawD.includes("T") ? rawD.replace(" ", "T") : rawD);
-      if (!Number.isNaN(d.getTime())) {
+      const d = parseSmartDate(r[dateColKeyTrend]);
+      if (d) {
         const y = d.getFullYear();
         const mNum = d.getMonth() + 1;
         const m = String(mNum).padStart(2, "0");
@@ -1248,8 +1267,8 @@
     const dayMetric = (els.dayMetricSel && els.dayMetricSel.value) || "count";
     const dayCounts = [0, 0, 0, 0, 0, 0, 0];
     filteredRaw.forEach((r) => {
-      const d = new Date(String(r[dateColKey] || "").replace(" ", "T"));
-      if (!Number.isNaN(d.getTime())) {
+      const d = parseSmartDate(r[dateColKey]);
+      if (d) {
         dayCounts[d.getDay()] += dayMetric === "sum" ? (toNumeric(r[amtCol]) || 0) : 1;
       }
     });
@@ -1915,6 +1934,12 @@
       state.showMoreCharts = !state.showMoreCharts;
       els.extraChartsGrid.style.display = state.showMoreCharts ? "grid" : "none";
       els.toggleMoreChartsBtn.textContent = state.showMoreCharts ? "− Hide Extra Charts" : "+ More Charts (2)";
+      if (state.showMoreCharts) {
+        setTimeout(() => {
+          if (state.dayChart) state.dayChart.resize();
+          if (state.paretoChart) state.paretoChart.resize();
+        }, 40);
+      }
     });
   }
 
