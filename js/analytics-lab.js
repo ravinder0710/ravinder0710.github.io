@@ -464,7 +464,7 @@
       els.navMainLink.href = isCustom ? "signallens.html?source=store" : `signallens.html?mode=${encodeURIComponent(mode)}`;
     }
     if (els.navPrdLink) {
-      els.navPrdLink.href = isCustom ? "prd-studio.html" : `prd-studio.html?mode=${encodeURIComponent(mode)}`;
+      els.navPrdLink.href = isCustom ? "prd-studio.html?source=store" : `prd-studio.html?mode=${encodeURIComponent(mode)}`;
     }
   }
 

@@ -1352,19 +1352,28 @@
     const flaggedRows = result.flagged || [];
     const flaggedSet = new Set();
     const flaggedByEntAmt = new Set();
+    const toScatterIso = (val) => {
+      const s = String(val || "").trim();
+      if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+      const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+      if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+      return "";
+    };
     flaggedRows.forEach((f) => {
       const mAmt = Number(String(f.metricDisplay || "").replace(/[^0-9.-]/g, ""));
-      const entKey = String(f.entity || "").toLowerCase();
-      if (f.date && f.date !== "Unknown" && /^\d{4}-\d{2}-\d{2}$/.test(f.date)) {
-        flaggedSet.add(`${f.date}|${entKey}`);
-      } else if (Number.isFinite(mAmt)) {
+      const entKey = String(f.entity || "").trim().toLowerCase();
+      const fIso = toScatterIso(f.date);
+      if (fIso) {
+        flaggedSet.add(`${fIso}|${entKey}`);
+      }
+      if (Number.isFinite(mAmt)) {
         flaggedByEntAmt.add(`${entKey}|${Math.round(mAmt)}`);
       }
     });
     const dateKeyForScatter = state.rawCustomRows ? els.mapDate.value : result.mode === "consumer" ? "timestamp" : "date";
     filteredRaw.slice(0, scatterLimit).forEach((r, idx) => {
       const y = toNumeric(r[amtCol]) || 0;
-      const dStr = dateKeyForScatter ? String(r[dateKeyForScatter] || "").slice(0, 10) : "";
+      const dStr = dateKeyForScatter ? toScatterIso(r[dateKeyForScatter]) : "";
       const ent = String(
         r[
           state.rawCustomRows
@@ -1375,10 +1384,8 @@
             ? "item"
             : "service"
         ] || "Unknown"
-      ).toLowerCase();
-      const isFlagged = (dStr && /^\d{4}-\d{2}-\d{2}$/.test(dStr))
-        ? flaggedSet.has(`${dStr}|${ent}`)
-        : flaggedByEntAmt.has(`${ent}|${Math.round(y)}`);
+      ).trim().toLowerCase();
+      const isFlagged = (dStr && flaggedSet.has(`${dStr}|${ent}`)) || flaggedByEntAmt.has(`${ent}|${Math.round(y)}`);
       if (isFlagged) {
         if (scatterMode !== "normal") alertPts.push({ x: idx + 1, y });
       } else {
@@ -2282,6 +2289,12 @@
 
   if (els.geoFunnelDetails) {
     els.geoFunnelDetails.addEventListener("toggle", () => {
+      const sumEl = els.geoFunnelDetails.querySelector("summary");
+      if (sumEl) {
+        sumEl.textContent = els.geoFunnelDetails.open
+          ? "− Hide Geo Map & Pipeline Charts (2)"
+          : "+ Show Geo Map & Pipeline Charts (2)";
+      }
       if (els.geoFunnelDetails.open) {
         setTimeout(() => {
           if (state.leafletMap) state.leafletMap.invalidateSize();
@@ -2546,6 +2559,7 @@
 
     els.mapper.classList.add("is-open");
     els.resetBtn.style.display = "inline-block";
+    if (els.samplePresetSel) els.samplePresetSel.value = "custom";
     const joinInfo = joined.joinedDims.length
       ? ` · Auto-Joined ${joined.joinedDims.length} Dim(s)`
       : "";
