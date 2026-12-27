@@ -2191,6 +2191,21 @@
     state.lastResult = result;
     renderKPIs(result);
     renderCharts(result);
+    if (state.rawCustomRows && window.SignalLensDimDate && window.SignalLensDimDate.getLastCalendar) {
+      const cal = window.SignalLensDimDate.getLastCalendar();
+      if (cal && cal.rows && cal.rows.length) {
+        const activeAmt = els.mapAmount ? els.mapAmount.value : "";
+        const activeEnt = els.mapEntity ? els.mapEntity.value : "";
+        const ti = window.SignalLensDimDate.computeTimeIntelligence(rawFiltered, cal.activeCol, activeAmt, cal);
+        window.SignalLensDimDate.renderStrip(cal, {
+          ti,
+          currency: activeCurrency,
+          amtCol: activeAmt,
+          entCol: activeEnt,
+          onChangeCol: (newCol) => activateFactTable(state.activeFactIdx, newCol),
+        });
+      }
+    }
     if (window.SignalLensDomainPacks && window.SignalLensDomainPacks.render) {
       window.SignalLensDomainPacks.render({
         rows: rawFiltered,
