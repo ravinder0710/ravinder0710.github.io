@@ -1360,15 +1360,16 @@
       return "";
     };
     flaggedRows.forEach((f) => {
-      const mAmt = Number(String(f.metricDisplay || "").replace(/[^0-9.-]/g, ""));
-      const entKey = String(f.entity || "").trim().toLowerCase();
+      const mMatch = String(f.metricDisplay || "").match(/[-+]?\d[\d,]*(?:\.\d+)?/);
+      const mAmt = mMatch ? Number(mMatch[0].replace(/,/g, "")) : NaN;
+      const rawEnt = String(f.entity || "").trim().toLowerCase();
+      const entParts = rawEnt.split("·").map((s) => s.trim()).filter(Boolean);
+      if (rawEnt && !entParts.includes(rawEnt)) entParts.push(rawEnt);
       const fIso = toScatterIso(f.date);
-      if (fIso) {
-        flaggedSet.add(`${fIso}|${entKey}`);
-      }
-      if (Number.isFinite(mAmt)) {
-        flaggedByEntAmt.add(`${entKey}|${Math.round(mAmt)}`);
-      }
+      entParts.forEach((ep) => {
+        if (fIso) flaggedSet.add(`${fIso}|${ep}`);
+        if (Number.isFinite(mAmt)) flaggedByEntAmt.add(`${ep}|${Math.round(mAmt)}`);
+      });
     });
     const dateKeyForScatter = state.rawCustomRows ? els.mapDate.value : result.mode === "consumer" ? "timestamp" : "date";
     filteredRaw.slice(0, scatterLimit).forEach((r, idx) => {
