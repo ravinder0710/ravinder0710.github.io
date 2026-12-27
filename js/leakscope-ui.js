@@ -326,8 +326,13 @@
   }
 
   function isIdColumnName(name) {
-    const low = String(name).toLowerCase().trim();
-    return /(^id$|_id$|^id_|\bid\b|key$|_key$|session|user_id|order_id|customer_id|uuid|phone|mobile|zip|pin)/.test(low);
+    const raw = String(name || "").trim();
+    const low = raw.toLowerCase();
+    return (
+      /(^id$|_id$|^id_|\bid\b|\bkey$|_key$|session|user_id|order_id|customer_id|uuid|phone|mobile|zip|pin|invoice_no|bill_no|order_no)/i.test(low) ||
+      /[a-z0-9](Id|ID|Key|KEY|Uuid|UUID|No|Num)$/.test(raw) ||
+      /^(bill|order|invoice|txn|trans|receipt|ticket|cust|customer|user|emp|employee|item|product|sku)(id|no|num|key)$/i.test(low)
+    );
   }
 
   function profileColumns(headers, rows) {
@@ -1098,7 +1103,22 @@
     const bdTop = Number((els.bdTopSel && els.bdTopSel.value) || 8);
     const bdSort = (els.bdSortSel && els.bdSortSel.value) || "desc";
     let bdItems = [...(result.breakdown || [])];
-    if (result.mode !== "consumer") {
+    let usingFallbackVolume = false;
+    if (!bdItems.length && filteredRaw.length) {
+      // Never render an empty 0..1.0 bar chart when a dataset has 0 rule exceptions
+      usingFallbackVolume = true;
+      const volMap = new Map();
+      filteredRaw.forEach((r) => {
+        const key = String(r[entCol] || "Unknown").trim() || "Unknown";
+        volMap.set(key, (volMap.get(key) || 0) + (toNumeric(r[amtCol]) || 0));
+      });
+      bdItems = Array.from(volMap.entries()).map(([label, value]) => ({
+        label,
+        value: Math.round(value * 100) / 100,
+      }));
+      els.breakdownTitle.textContent = `Top ${prettyLabel(entCol)} by ${prettyLabel(amtCol)} (${sym} · 0 Exceptions)`;
+    }
+    if (result.mode !== "consumer" || usingFallbackVolume) {
       bdItems.sort((a, b) => (bdSort === "asc" ? a.value - b.value : b.value - a.value));
       bdItems = bdItems.slice(0, bdTop);
     } else if (bdSort === "asc") {
@@ -1113,9 +1133,9 @@
         labels: bdLabels,
         datasets: [
           {
-            label: result.breakdownTitle,
+            label: usingFallbackVolume ? `Total ${prettyLabel(amtCol)} (${sym})` : result.breakdownTitle,
             data: bdValues,
-            backgroundColor: isHorizontal ? "#c4532e" : "#2f5d50",
+            backgroundColor: isHorizontal && !usingFallbackVolume ? "#c4532e" : "#2f5d50",
             borderRadius: 5,
           },
         ],
@@ -1126,26 +1146,48 @@
         maintainAspectRatio: false,
         plugins: { legend: { display: false } },
         scales: {
-          x: { ticks: { color: "#5c564a" }, grid: { color: "rgba(38,35,28,0.08)" } },
-          y: { ticks: { color: "#5c564a" }, grid: { display: false } },
+          x: {
+            beginAtZero: true,
+            ticks: {
+              color: "#5c564a",
+              ...(isHorizontal ? { callback: (v) => `${sym}${Number(v).toLocaleString("en-US")}` } : {}),
+            },
+            grid: { color: "rgba(38,35,28,0.08)" },
+          },
+          y: {
+            beginAtZero: true,
+            ticks: {
+              color: "#5c564a",
+              ...(!isHorizontal ? { callback: (v) => `${sym}${Number(v).toLocaleString("en-US")}` } : {}),
+            },
+            grid: { display: false },
+          },
         },
       },
     });
 
-    // 3. Donut Share Chart (Category / Entity Share — with dynamic Group By & Top N)
+    // 3. Donut Share Chart (Category / Entity Share — with dynamic Group By & Top N, excluding ID/high-cardinality cols)
     const palette = ["#a03f20", "#2f5d50", "#c97a3e", "#5b7c99", "#7b6d8d", "#4a4439", "#b88b4a", "#3d6b5e", "#9e5a47", "#6f6356"];
     const rawKeysAll = filteredRaw[0] ? Object.keys(filteredRaw[0]).filter((k) => k !== "_source_file") : [];
-    const dimCandidates = rawKeysAll.filter(
-      (k) => !isIdColumnName(k) && !isDateLike(filteredRaw[0][k]) && toNumeric(filteredRaw[0][k]) === null
-    );
-    const defaultCatCol =
-      rawKeysAll.find((k) => /^(category|product_category|department|tier|grade|purpose|sub_grade)$/i.test(k)) ||
-      entCol;
+    const cardSample = filteredRaw.slice(0, 200);
+    const dimCandidates = rawKeysAll.filter((k) => {
+      if (isIdColumnName(k)) return false;
+      const sampleVals = cardSample.map((r) => r[k]).filter((v) => v !== null && v !== undefined && v !== "");
+      if (!sampleVals.length) return false;
+      if (isDateLike(sampleVals[0]) || toNumeric(sampleVals[0]) !== null) return false;
+      const uniq = new Set(sampleVals.map((v) => String(v).trim())).size;
+      if (sampleVals.length >= 20 && uniq / sampleVals.length > 0.75) return false;
+      return true;
+    });
+    const preferredDonut =
+      dimCandidates.find((k) => /^(category|product_category|department|tier|grade|purpose|sub_grade|branch|branchname|channel|region|segment)$/i.test(k)) ||
+      (dimCandidates.includes(entCol) ? entCol : dimCandidates[0] || entCol);
+    const defaultCatCol = preferredDonut;
     if (els.donutColSel && dimCandidates.length) {
       const prevDonut = els.donutColSel.value;
       const validPrev = dimCandidates.includes(prevDonut) ? prevDonut : defaultCatCol;
       els.donutColSel.innerHTML = dimCandidates
-        .slice(0, 8)
+        .slice(0, 10)
         .map((c) => `<option value="${esc(c)}"${c === validPrev ? " selected" : ""}>${esc(prettyLabel(c))}</option>`)
         .join("");
     }
