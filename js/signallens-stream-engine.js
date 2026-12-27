@@ -170,6 +170,9 @@
       let grossCol = "";
       let lineTypeCol = "";
       let isAddOnCol = "";
+      let promoCol = "";
+      let menuCol = "";
+      let qtyCol = "";
       let upsellCol = "";
       let memberCol = "";
       let hourCol = "";
@@ -197,6 +200,8 @@
       const geoMap = new Map();
       const branchAgg = new Map();
       const dishAgg = new Map();
+      const dishBySlice = new Map();
+      const promoBySlice = new Map();
 
       // Exact Restaurant / Margin DAX accumulators
       let oNet = 0;
@@ -256,6 +261,9 @@
         grossCol = enrichedHeaders.find((h) => /^(grosslinesales|grosssales)$/i.test(h)) || "";
         lineTypeCol = enrichedHeaders.find((h) => /^linetype$/i.test(h)) || "";
         isAddOnCol = enrichedHeaders.find((h) => /^isaddon$/i.test(h)) || "";
+        promoCol = enrichedHeaders.find((h) => /^promotionkey$/i.test(h)) || "";
+        menuCol = enrichedHeaders.find((h) => /^menuitemkey$/i.test(h)) || "";
+        qtyCol = enrichedHeaders.find((h) => /^(quantity|qty)$/i.test(h)) || "";
         upsellCol = enrichedHeaders.find((h) => /^upsellamount$/i.test(h)) || "";
         memberCol = enrichedHeaders.find((h) => /^ismembersale$/i.test(h)) || "";
         hourCol = enrichedHeaders.find((h) => /^(orderhour|visithour|hour)$/i.test(h)) || "";
@@ -373,6 +381,34 @@
             }
             if (lineTypeCol && String(raw[lineTypeCol] || "").toLowerCase() === "drink") drinkSales += ns;
             if (isAddOnCol && String(raw[isAddOnCol] || "").toLowerCase() === "yes") addOnSales += ns;
+            const qtyVal = qtyCol ? (toNum(raw[qtyCol]) || 0) : 1;
+            const sliceBk = branchCol ? String(raw[branchCol] ?? "0").trim() : "0";
+            const sliceYm = dp ? dp.ym : "ALL";
+            if (menuCol) {
+              const mk = String(raw[menuCol] ?? "").trim();
+              if (mk) {
+                const sk = `${sliceBk}|${sliceYm}|${mk}`;
+                let dCur = dishBySlice.get(sk);
+                if (!dCur && dishBySlice.size < 10000) {
+                  dCur = { bk: sliceBk, ym: sliceYm, mk, sales: 0, cost: 0, gp: 0, qty: 0 };
+                  dishBySlice.set(sk, dCur);
+                }
+                if (dCur) { dCur.sales += ns; dCur.cost += lc; dCur.gp += gp; dCur.qty += qtyVal; }
+              }
+            }
+            if (promoCol) {
+              const pk = String(raw[promoCol] ?? "0").trim();
+              const sk = `${sliceBk}|${sliceYm}|${pk}`;
+              let pCur = promoBySlice.get(sk);
+              if (!pCur && promoBySlice.size < 5000) {
+                pCur = { bk: sliceBk, ym: sliceYm, pk, sales: 0, disc: 0, gp: 0, qty: 0, addon: 0 };
+                promoBySlice.set(sk, pCur);
+              }
+              if (pCur) {
+                pCur.sales += ns; pCur.disc += ld; pCur.gp += gp; pCur.qty += qtyVal;
+                if (isAddOnCol && String(raw[isAddOnCol] || "").toLowerCase() === "yes") pCur.addon += ns;
+              }
+            }
             if (upsellCol) upsellSum += toNum(raw[upsellCol]) || 0;
             if (memberCol && String(raw[memberCol] || "").toLowerCase() === "yes") memberSales += ns;
             if (lineCostCol && ns > 0 && lc / ns > 0.45) highFcLines++;
@@ -467,6 +503,8 @@
             geoMap,
             branchAgg,
             dishAgg,
+            dishBySlice: Array.from(dishBySlice.values()),
+            promoBySlice: Array.from(promoBySlice.values()),
             dax: {
               oNet, oGross, oCost, oGp, oDisc,
               drinkSales, addOnSales, upsellSum, memberSales,
