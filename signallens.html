@@ -379,6 +379,12 @@
     .ls-table td:nth-child(3) {
       white-space: nowrap;
     }
+    @media (max-width: 960px) {
+      table.ls-table { font-size: 0.82rem; }
+      .ls-table th, .ls-table td { padding: 8px 6px; }
+      .ls-table td:first-child,
+      .ls-table td:nth-child(3) { white-space: normal; }
+    }
     .ls-mono { font-family: var(--mono); font-size: var(--fs-small); }
     .ls-badge {
       display: inline-block;
@@ -497,8 +503,8 @@
         <p>1 Engine, 3 Modes, &#8377;0 Cost &mdash; Deterministic anomaly, spend &amp; variance audit across Operations &amp; Cost, Vendor Invoices, and Retail/Personal Spend.</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-        <a class="ls-btn" href="analytics-lab.html" style="text-decoration:none;">Page 2: Analytics &amp; DS Lab &nearr;</a>
-        <a class="ls-btn" href="prd-studio.html" style="text-decoration:none;">Page 3: BA &amp; PRD Studio &nearr;</a>
+        <a class="ls-btn" id="navLabLink" href="analytics-lab.html" style="text-decoration:none;">Page 2: Analytics &amp; DS Lab &nearr;</a>
+        <a class="ls-btn" id="navPrdLink" href="prd-studio.html" style="text-decoration:none;">Page 3: BA &amp; PRD Studio &nearr;</a>
       </div>
     </header>
 
@@ -848,9 +854,9 @@
     </details>
   </main>
 
-  <script src="js/leakscope-samples.js?v=9"></script>
-  <script src="js/leakscope-engine.js?v=9"></script>
-  <script src="js/signallens-store.js?v=6"></script>
-  <script src="js/leakscope-ui.js?v=26"></script>
+  <script src="js/leakscope-samples.js?v=10"></script>
+  <script src="js/leakscope-engine.js?v=10"></script>
+  <script src="js/signallens-store.js?v=7"></script>
+  <script src="js/leakscope-ui.js?v=27"></script>
 </body>
 </html>

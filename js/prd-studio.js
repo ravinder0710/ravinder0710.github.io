@@ -6,7 +6,10 @@
 (function () {
   "use strict";
 
+  const VALID_MODES = ["cloudops", "finance", "consumer"];
   const els = {
+    navMainLink: document.getElementById("navMainLink"),
+    navLabLink: document.getElementById("navLabLink"),
     prdFileInput: document.getElementById("prdFileInput"),
     prdSampleBtn: document.getElementById("prdSampleBtn"),
     prdInputText: document.getElementById("prdInputText"),
@@ -71,22 +74,35 @@
 
     let domain = "Custom / Enterprise";
     let currency = "$";
-    if (/(inr|rupee|₹|india|gst|upi)/i.test(t)) currency = "₹";
-    else if (/(rm\b|myr|malaysia)/i.test(t)) currency = "RM";
-    else if (/(eur|€|euro)/i.test(t)) currency = "€";
-    else if (/(gbp|£|pound|uk)/i.test(t)) currency = "£";
+    if (/(\binr\b|rupee|₹|\bindia\b|\bindian\b|\bgst\b|\bupi\b)/i.test(t)) currency = "₹";
+    else if (/(\brm\b|\bmyr\b|malaysia)/i.test(t)) currency = "RM";
+    else if (/(\beur\b|€|\beuro\b)/i.test(t)) currency = "€";
+    else if (/(\bgbp\b|£|pound|\buk\b)/i.test(t)) currency = "£";
 
-    if (/(loan|bank|credit|invoice|finance|payment|fraud|aml|insurance|claim)/i.test(t)) domain = "Finance, Banking & Risk";
-    else if (/(patient|hospital|clinic|medical|health|diagnosis|treatment|pharmacy|hipe|rcm)/i.test(t)) domain = "Healthcare & Clinical";
-    else if (/(cloud|aws|azure|gcp|server|backup|sla|mttr|incident|devops|uptime|kubernetes)/i.test(t)) domain = "CloudOps & DevOps";
-    else if (/(employee|hr|attrition|salary|workforce|hiring|payroll|talent)/i.test(t)) domain = "HR & Workforce";
-    else if (/(supply chain|logistics|warehouse|shipment|freight|fleet|delivery|inventory)/i.test(t)) domain = "Supply Chain & Logistics";
-    else if (/(restaurant|cuisine|menu|dining|hotel|hospitality|food|cafe|coffee)/i.test(t)) domain = "Hospitality & F&B";
-    else if (/(saas|subscription|mrr|arr|churn|cohort|user|app|telemetry|product)/i.test(t)) domain = "SaaS & Product Analytics";
-    else if (/(marketing|campaign|ads|ctr|cpc|roas|lead|crm|funnel)/i.test(t)) domain = "Marketing & CRM";
-    else if (/(telecom|network|5g|call|broadband|subscriber)/i.test(t)) domain = "Telecom & Network";
-    else if (/(school|student|course|university|edtech|learning|exam)/i.test(t)) domain = "Education & EdTech";
-    else if (/(retail|e-commerce|ecommerce|shop|store|cart|checkout|merchant|order)/i.test(t)) domain = "Retail & E-Commerce";
+    // Weighted keyword scoring so primary domain terms beat incidental mentions (e.g. "churn" in an E-commerce BRD)
+    const domainRules = [
+      { name: "Retail & E-Commerce", primary: /\b(e-?commerce|retail|storefront|marketplace|shopping|merchandise|sku|gm[vs]|pos)\b/gi, secondary: /\b(shop|store|cart|checkout|merchant|orders?|buyers?|catalog)\b/gi },
+      { name: "Finance, Banking & Risk", primary: /\b(banking|fintech|loan|lending|credit|invoice|fraud|aml|insurance|claims?|treasury|ledger)\b/gi, secondary: /\b(finance|financial|payments?|interest|default|risk|audit|emi)\b/gi },
+      { name: "Healthcare & Clinical", primary: /\b(patient|hospital|clinic|clinical|medical|healthcare|diagnosis|pharmacy|hipe|rcm|ehr|emr)\b/gi, secondary: /\b(health|doctor|treatment|ward|billing|claims?)\b/gi },
+      { name: "CloudOps & DevOps", primary: /\b(cloudops|finops|devops|kubernetes|k8s|aws|azure|gcp|rto|rpo|mttr|uptime|backup|sla)\b/gi, secondary: /\b(cloud|server|incident|infra|infrastructure|latency|ec2|s3|rds)\b/gi },
+      { name: "HR & Workforce", primary: /\b(workforce|payroll|headcount|hiring|recruiting|talent|hrms|human resources|employee attrition)\b/gi, secondary: /\b(employee|hr|attrition|salary|turnover|tenure|attendance)\b/gi },
+      { name: "Supply Chain & Logistics", primary: /\b(supply chain|logistics|warehouse|shipment|freight|fleet|last[- ]mile|fulfillment)\b/gi, secondary: /\b(delivery|inventory|carrier|route|dispatch|stockout)\b/gi },
+      { name: "Hospitality & F&B", primary: /\b(restaurant|cuisine|menu|dining|hospitality|hotel|cafe|coffee shop|f&b)\b/gi, secondary: /\b(food|beverage|kitchen|table|takeaway|catering)\b/gi },
+      { name: "SaaS & Product Analytics", primary: /\b(saas|mrr|arr|b2b software|trial[- ]to[- ]paid|dau|mau|product analytics|telemetry)\b/gi, secondary: /\b(subscription|cohort|onboarding|feature|retention|churn|active users?)\b/gi },
+      { name: "Marketing & CRM", primary: /\b(marketing|campaign|roas|ctr|cpc|cpm|seo|paid search|ad spend|meta ads|google ads)\b/gi, secondary: /\b(ads|leads?|crm|impression|click|acquisition)\b/gi },
+      { name: "Telecom & Network", primary: /\b(telecom|5g|broadband|cellular|arpu|tower|isp|roaming)\b/gi, secondary: /\b(network|subscriber|call|bandwidth|sim|plan)\b/gi },
+      { name: "Education & EdTech", primary: /\b(edtech|university|curriculum|lms|enrollment|syllabus|classroom|student)\b/gi, secondary: /\b(school|course|learning|exam|grade|faculty)\b/gi },
+    ];
+    let bestScore = 0;
+    domainRules.forEach((rule) => {
+      const pHits = (t.match(rule.primary) || []).length;
+      const sHits = (t.match(rule.secondary) || []).length;
+      const score = pHits * 3 + sHits * 1;
+      if (score > bestScore) {
+        bestScore = score;
+        domain = rule.name;
+      }
+    });
 
     const hasGeo = /(region|country|city|state|location|branch|territory|map|geo)/i.test(t);
     const hasFunnel = /(funnel|conversion|stage|signup|checkout|lead|click|bounce)/i.test(t);
@@ -138,17 +154,18 @@
       { name: metricName, type: `NUMERIC (${currency})` },
     ];
 
-    const charts = [
-      `1. Monthly / Quarterly ${prettyLabel(metricName)} Trend (Time Intelligence Curve)`,
-      `2. Top ${prettyLabel(entityName)} Performance & Variance (Horizontal Bar)`,
-      `3. ${prettyLabel(entityName)} Share Breakdown (Donut Chart)`,
-      `4. ${prettyLabel(metricName)} Outlier & Anomaly Scatter`,
+    const rawCharts = [
+      `Monthly / Quarterly ${prettyLabel(metricName)} Trend (Time Intelligence Curve)`,
+      `Top ${prettyLabel(entityName)} Performance & Variance (Horizontal Bar)`,
+      `${prettyLabel(entityName)} Share Breakdown (Donut Chart)`,
+      `${prettyLabel(metricName)} Outlier & Anomaly Scatter`,
     ];
-    if (hasGeo) charts.push("5. Interactive Geo Bubble Map (Region / City / Country)");
-    if (hasFunnel) charts.push("6. Stage / Conversion Funnel");
-    if (hasAb) charts.push("7. Welch's A/B Hypothesis Test (Control vs Variant p-Value)");
-    if (hasChurn) charts.push("8. Retention & Cohort Decay Curve");
-    charts.push("9. Tukey IQR & Z-Score Statistics (Mean, Median, SD, Skewness, Outliers)");
+    if (hasGeo) rawCharts.push("Interactive Geo Bubble Map (Region / City / Country)");
+    if (hasFunnel) rawCharts.push("Stage / Conversion Funnel");
+    if (hasAb) rawCharts.push("Welch's A/B Hypothesis Test (Control vs Variant p-Value)");
+    if (hasChurn) rawCharts.push("Retention & Cohort Decay Curve");
+    rawCharts.push("Tukey IQR & Z-Score Statistics (Mean, Median, SD, Skewness, Outliers)");
+    const charts = rawCharts.map((c, idx) => `${idx + 1}. ${c}`);
 
     const coreTables = [
       `fact_transactions (${numRows.toLocaleString("en-US")} rows — PK: Record_ID, FK: DateKey, EntityKey, GeoKey)`,
@@ -197,6 +214,7 @@
       hasGeo,
       hasFunnel,
       hasAb,
+      hasChurn,
     };
   }
 
@@ -257,6 +275,12 @@
   }
 
   function buildPythonFakerScript(bp) {
+    const geoList =
+      bp.currency === "₹"
+        ? `["Mumbai", "Delhi", "Bengaluru", "Jaipur", "Hyderabad", "Pune"]`
+        : bp.currency === "RM"
+        ? `["Kuala Lumpur", "Klang", "Subang", "Puchong", "Cheras", "Penang"]`
+        : `["New York", "California", "Texas", "London", "India", "Singapore"]`;
     return `# Auto-Generated Synthetic Data Generator (${bp.domain})
 # Generates ${bp.numTables} relational CSV file(s) with ${bp.numRows.toLocaleString("en-US")}+ client-safe dummy rows
 # Run locally: pip install faker pandas numpy
@@ -281,7 +305,7 @@ dim_entity = pd.DataFrame({
 })
 dim_geo = pd.DataFrame({
     "GeoKey": range(1, 7),
-    "Region_City": ["Mumbai", "Delhi", "Bengaluru", "London", "New York", "Singapore"]
+    "Region_City": ${geoList}
 })
 
 if N_FILES >= 2:
@@ -292,7 +316,7 @@ if N_FILES >= 3:
 # 2. Partitioned Fact Tables (Many Side: ${bp.numRows} rows)
 fact_files = max(1, N_FILES - 2 if N_FILES >= 3 else N_FILES)
 chunk = math.ceil(N_ROWS / fact_files)
-dates = pd.date_range("2025-01-01", periods=365, freq="D")
+dates = pd.date_range("2025-01-01", periods=365, freq="D").strftime("%Y-%m-%d").to_numpy()
 
 for p in range(fact_files):
     rows_n = min(chunk, N_ROWS - p * chunk)
@@ -300,7 +324,7 @@ for p in range(fact_files):
         break
     df = pd.DataFrame({
         "Record_ID": [f"REC_{p}_{i:06d}" for i in range(rows_n)],
-        "Transaction_Date": np.random.choice(dates, size=rows_n).astype(str),
+        "Transaction_Date": np.random.choice(dates, size=rows_n),
         "EntityKey": np.random.randint(1, 6, size=rows_n),
         "GeoKey": np.random.randint(1, 7, size=rows_n),
         "Channel_Variant": np.random.choice(["Control_A", "Variant_B", "Organic"], size=rows_n),
@@ -653,14 +677,37 @@ print(f"Generated {N_ROWS} dummy rows across {N_FILES} file(s) in ./{OUT_DIR}/")
     els.openInSignalLensBtn.addEventListener("click", () => saveAndOpen("signallens.html?source=store"));
   }
   if (els.openInLabBtn) {
-    els.openInLabBtn.addEventListener("click", () => saveAndOpen("analytics-lab.html"));
+    els.openInLabBtn.addEventListener("click", () => saveAndOpen("analytics-lab.html?source=store"));
+  }
+
+  function syncNavLinks(mode, isCustom) {
+    if (els.navMainLink) {
+      els.navMainLink.href = isCustom ? "signallens.html?source=store" : `signallens.html?mode=${encodeURIComponent(mode)}`;
+    }
+    if (els.navLabLink) {
+      els.navLabLink.href = isCustom ? "analytics-lab.html?source=store" : `analytics-lab.html?mode=${encodeURIComponent(mode)}`;
+    }
   }
 
   // Render synced Star Schema 1:N Model at bottom of Page 3
   async function initStarSchemaModel() {
+    const params = new URLSearchParams(window.location.search);
+    const urlMode = params.get("mode");
+    let activeMode = VALID_MODES.includes(urlMode) ? urlMode : "cloudops";
+    if (!VALID_MODES.includes(urlMode)) {
+      try {
+        const stored = localStorage.getItem("signallens_active_mode");
+        if (VALID_MODES.includes(stored)) activeMode = stored;
+      } catch {}
+    }
+    syncNavLinks(activeMode, false);
+
     if (!window.SignalLensStore || !els.joinRelationsList) return;
     const loader = window.SignalLensStore.loadActiveMeta || window.SignalLensStore.loadActiveDataset;
     const saved = await loader();
+    if (saved && saved.isCustom && !VALID_MODES.includes(urlMode)) {
+      syncNavLinks(activeMode, true);
+    }
     if (els.prdSyncTag && saved && saved.isCustom) {
       const totalN = saved.totalOriginalRows || (saved.rows ? saved.rows.length : 0);
       const relN = (saved.relations || []).length;

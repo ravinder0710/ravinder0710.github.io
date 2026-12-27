@@ -18,6 +18,11 @@
   function parseDate(str) {
     if (!str) return null;
     const s = String(str).trim();
+    if (!s) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+      const d = new Date(`${s}T00:00:00`);
+      return Number.isNaN(d.getTime()) ? null : d;
+    }
     const isoReady = s.includes(" ") && !s.includes("T") ? s.replace(" ", "T") : s;
     const d = new Date(isoReady);
     return Number.isNaN(d.getTime()) ? null : d;
@@ -236,7 +241,7 @@
       breakdown,
       flagged,
       summaryText: [
-        `LeakScope Audit [CloudOps & FinOps]`,
+        `SignalLens Audit [CloudOps & FinOps]`,
         `- Audited: ${rows.length} jobs (${fmtMoney(totalCost, "$")} total spend, Backup Success: ${successRate})`,
         `- Total Waste / Risk Detected: ${fmtMoney(totalWaste, "$")}`,
         `- Flagged Anomalies: ${flagged.length} (${highCount} HIGH, ${medCount} MEDIUM)`,
@@ -402,7 +407,7 @@
       breakdown,
       flagged,
       summaryText: [
-        `LeakScope Audit [Finance & Vendor Invoices]`,
+        `SignalLens Audit [Finance & Vendor Invoices]`,
         `- Audited: ${rows.length} invoices (${fmtMoney(totalSpend, "$")} total spend)`,
         `- Total Recoverable Leaks: ${fmtMoney(totalLeaks, "$")}`,
         `- Flagged Anomalies: ${flagged.length} (${highCount} HIGH, ${medCount} MEDIUM)`,
@@ -610,7 +615,7 @@
       breakdown,
       flagged,
       summaryText: [
-        `LeakScope Audit [Personal & Quick-Commerce]`,
+        `SignalLens Audit [Personal & Quick-Commerce]`,
         `- Audited: ${rows.length} orders (${fmtMoney(totalSpend, "₹")} total spend)`,
         `- Impulse & Leak Potential Savings: ${fmtMoney(totalImpulseAndLeaks, "₹")}`,
         `- Flagged Anomalies: ${flagged.length} (${highCount} HIGH, ${medCount} MEDIUM)`,

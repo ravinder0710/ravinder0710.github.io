@@ -11,8 +11,14 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <style>
+    :root {
+      --paper-card: var(--plate-solid, #fefbf2);
+      --paper-2: rgba(38, 35, 28, 0.05);
+      --serif: var(--display, "Fraunces", Georgia, serif);
+      --accent: var(--clay, #a03f20);
+    }
     *, *::before, *::after { box-sizing: border-box; }
-    body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--body); line-height: 1.5; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--body); line-height: 1.5; overflow-x: hidden; }
     .ls-wrap { max-width: 1320px; margin: 0 auto; padding: 20px 24px 64px; }
     .ls-topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--hair); }
     .ls-nav-links { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -57,9 +63,9 @@
   <main class="ls-wrap">
     <div class="ls-topbar">
       <div class="ls-nav-links">
-        <a class="ls-back" href="signallens.html">&larr; SignalLens (Main BI)</a>
+        <a class="ls-back" id="navMainLink" href="signallens.html">&larr; SignalLens (Main BI)</a>
         <a class="ls-back is-active" href="analytics-lab.html">Page 2: Analytics &amp; DS Lab</a>
-        <a class="ls-back" href="prd-studio.html">Page 3: BA &amp; PRD Studio</a>
+        <a class="ls-back" id="navPrdLink" href="prd-studio.html">Page 3: BA &amp; PRD Studio</a>
         <a class="ls-back" href="index.html">Portfolio</a>
       </div>
       <span class="ls-privacy" id="labSourceTag">Loading dataset...</span>
@@ -71,6 +77,14 @@
         <p>Auto-synced with your active SignalLens dataset &mdash; <strong>1. Statistics &amp; Data Science</strong> &rarr; <strong>2. A/B Testing &amp; Group Comparison</strong> &rarr; <strong>3. Column Profile</strong>.</p>
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <span style="display:inline-flex;align-items:center;gap:6px;">
+          <label for="labSampleSel" class="ls-mono" style="font-size:11px;color:var(--ink-2);">Sample:</label>
+          <select id="labSampleSel" style="padding:6px 9px;border-radius:7px;border:1px solid var(--hair-strong);background:var(--paper);color:var(--ink);font-family:var(--mono);font-size:12px;">
+            <option value="cloudops">Operations &amp; Cost</option>
+            <option value="finance">Vendor &amp; Invoice</option>
+            <option value="consumer">Retail &amp; Personal</option>
+          </select>
+        </span>
         <label class="ls-file-label" for="labFileInput">Upload .CSV / .XLSX File(s)</label>
         <input class="ls-file-input" id="labFileInput" type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" multiple />
       </div>
@@ -187,8 +201,8 @@
     </section>
   </main>
 
-  <script src="js/leakscope-samples.js?v=9"></script>
-  <script src="js/signallens-store.js?v=6"></script>
-  <script src="js/analytics-lab.js?v=6"></script>
+  <script src="js/leakscope-samples.js?v=10"></script>
+  <script src="js/signallens-store.js?v=7"></script>
+  <script src="js/analytics-lab.js?v=7"></script>
 </body>
 </html>

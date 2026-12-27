@@ -5,7 +5,17 @@
 (function () {
   "use strict";
 
+  const VALID_MODES = ["cloudops", "finance", "consumer"];
+  const MODE_LABELS = {
+    cloudops: "Sample: Operations & Cost",
+    finance: "Sample: Vendor & Invoice",
+    consumer: "Sample: Retail & Personal",
+  };
+
   const els = {
+    navMainLink: document.getElementById("navMainLink"),
+    navPrdLink: document.getElementById("navPrdLink"),
+    labSampleSel: document.getElementById("labSampleSel"),
     labSourceTag: document.getElementById("labSourceTag"),
     labFileInput: document.getElementById("labFileInput"),
     statsColSel: document.getElementById("statsColSel"),
@@ -47,7 +57,11 @@
   }
 
   function isIdColumnName(col) {
-    return /(^id$|_id$|id$|_key$|key$|zipcode|postal|phone|mobile|ssn)/i.test(String(col || "").trim());
+    const s = String(col || "").trim();
+    return (
+      /(^id$|_id$|\bid\b|_key$|\bkey$|uuid|zipcode|postal|phone|mobile|ssn)/i.test(s) ||
+      /[a-z0-9](Id|ID|Key|KEY)$/.test(s)
+    );
   }
 
   function toNum(v) {
@@ -322,7 +336,12 @@
     const gB = els.abGroupBSel.value;
     const aArr = groupsMap.get(gA) || [];
     const bArr = groupsMap.get(gB) || [];
-    if (aArr.length < 2 || bArr.length < 2) return;
+    if (aArr.length < 2 || bArr.length < 2) {
+      els.abResultGrid.innerHTML = `<article class="ls-kpi is-alert"><div class="ls-kpi-label">Insufficient Sample Size</div><div class="ls-kpi-val">n &lt; 2</div><div class="ls-kpi-sub">Need at least 2 records in both Group A (${esc(gA)}: ${aArr.length}) and Group B (${esc(gB)}: ${bArr.length})</div></article>`;
+      els.abComparisonBox.innerHTML = `<strong>Comparison Insight:</strong> Pick two groups with at least 2 numeric records each to compute Welch's two-sample t-test, 95% confidence interval, and Cohen's d.`;
+      els.abRankTableBody.innerHTML = "";
+      return;
+    }
 
     const meanA = aArr.reduce((s, x) => s + x, 0) / aArr.length;
     const meanB = bArr.reduce((s, x) => s + x, 0) / bArr.length;
@@ -359,7 +378,10 @@
     const loser = meanB >= meanA ? gA : gB;
     const topRank = ranked[0];
     const bottomRank = ranked[ranked.length - 1];
-    els.abComparisonBox.innerHTML = `<strong>Comparison Insight:</strong> <strong>${esc(winner)}</strong> outperforms <strong>${esc(loser)}</strong> by <strong>${Math.abs(liftPct).toFixed(2)}%</strong> (${diff >= 0 ? "+" : ""}${fmtN(Math.abs(diff))} per row on average). Across all ${ranked.length} groups in <em>${esc(prettyLabel(dimCol))}</em>, <strong>${esc(topRank.name)}</strong> leads total volume (${fmtN(topRank.sum)}) while <strong>${esc(bottomRank.name)}</strong> is lowest (${fmtN(bottomRank.sum)}). Verdict: <strong>${isSig ? "Statistically Significant Difference (95%+ confidence)" : "No Statistically Significant Difference — treat as random variance"}</strong>.`;
+    const isSameGroup = gA === gB;
+    els.abComparisonBox.innerHTML = isSameGroup
+      ? `<strong>Comparison Insight:</strong> Group A and Group B are both set to <strong>${esc(gA)}</strong>. Select two distinct groups to measure relative lift and statistical significance.`
+      : `<strong>Comparison Insight:</strong> <strong>${esc(winner)}</strong> outperforms <strong>${esc(loser)}</strong> by <strong>${Math.abs(liftPct).toFixed(2)}%</strong> (${diff >= 0 ? "+" : ""}${fmtN(Math.abs(diff))} per row on average). Across all ${ranked.length} groups in <em>${esc(prettyLabel(dimCol))}</em>, <strong>${esc(topRank.name)}</strong> leads total volume (${fmtN(topRank.sum)}) while <strong>${esc(bottomRank.name)}</strong> is lowest (${fmtN(bottomRank.sum)}). Verdict: <strong>${isSig ? "Statistically Significant Difference (95%+ confidence)" : "No Statistically Significant Difference — treat as random variance"}</strong>.`;
 
     const grandSum = ranked.reduce((s, x) => s + x.sum, 0) || 1;
     els.abRankTableBody.innerHTML = ranked
@@ -437,6 +459,32 @@
       .join("");
   }
 
+  function syncNavLinks(mode, isCustom) {
+    if (els.navMainLink) {
+      els.navMainLink.href = isCustom ? "signallens.html?source=store" : `signallens.html?mode=${encodeURIComponent(mode)}`;
+    }
+    if (els.navPrdLink) {
+      els.navPrdLink.href = isCustom ? "prd-studio.html" : `prd-studio.html?mode=${encodeURIComponent(mode)}`;
+    }
+  }
+
+  function loadSampleMode(mode, persistMode) {
+    const valid = VALID_MODES.includes(mode) ? mode : "cloudops";
+    if (!window.LEAKSCOPE_SAMPLES || !window.LEAKSCOPE_SAMPLES[valid]) return;
+    const raw = window.LEAKSCOPE_SAMPLES[valid];
+    const sampleRows = Array.isArray(raw) ? raw : raw.rows || [];
+    activeCurrency = valid === "consumer" ? "₹" : "$";
+    if (els.labSampleSel) els.labSampleSel.value = valid;
+    if (persistMode) {
+      try { localStorage.setItem("signallens_active_mode", valid); } catch {}
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set("mode", valid);
+    window.history.replaceState({}, "", url.toString());
+    syncNavLinks(valid, false);
+    renderAll(sampleRows, MODE_LABELS[valid] || "Sample Dataset");
+  }
+
   function renderAll(rows, label) {
     if (!Array.isArray(rows) || !rows.length) return;
     activeRows = rows;
@@ -447,6 +495,16 @@
     renderStatsSection(rows, numCols);
     renderAbSection(rows, numCols, true);
     renderColumnProfile(rows);
+  }
+
+  if (els.labSampleSel) {
+    els.labSampleSel.addEventListener("change", async (e) => {
+      const nextMode = e.target.value;
+      if (window.SignalLensStore && window.SignalLensStore.clearActiveDataset) {
+        await window.SignalLensStore.clearActiveDataset();
+      }
+      loadSampleMode(nextMode, true);
+    });
   }
 
   els.statsColSel.addEventListener("change", () => renderStatsSection(activeRows, getNumericCols(activeRows)));
@@ -599,6 +657,10 @@
       }
 
       const label = joinedCount ? `${fact.name} (+${joinedCount} joined)` : fact.name;
+      syncNavLinks("cloudops", true);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("mode");
+      window.history.replaceState({}, "", url.toString());
       renderAll(workingRows, `Uploaded: ${label}`);
       if (window.SignalLensStore) {
         window.SignalLensStore.saveActiveDataset({
@@ -616,12 +678,22 @@
   }
 
   (async function init() {
+    const params = new URLSearchParams(window.location.search);
+    const urlMode = params.get("mode");
+    const forceStore = params.get("source") === "store";
+
+    if (!forceStore && VALID_MODES.includes(urlMode)) {
+      loadSampleMode(urlMode, true);
+      return;
+    }
+
     try {
       if (window.SignalLensStore) {
         const loader = window.SignalLensStore.loadActiveSample || window.SignalLensStore.loadActiveDataset;
         const saved = await loader();
-        if (saved && saved.rows && saved.rows.length) {
+        if (saved && saved.isCustom && saved.rows && saved.rows.length) {
           activeCurrency = saved.currency || "$";
+          syncNavLinks("cloudops", true);
           const totalN = saved.totalOriginalRows || saved.rows.length;
           const note = totalN > saved.rows.length
             ? `Synced: ${saved.name} (${saved.rows.length.toLocaleString("en-US")} sample of ${totalN.toLocaleString("en-US")} rows)`
@@ -631,11 +703,12 @@
         }
       }
     } catch {}
-    if (window.LEAKSCOPE_SAMPLES && window.LEAKSCOPE_SAMPLES.cloudops) {
-      const sampleRows = Array.isArray(window.LEAKSCOPE_SAMPLES.cloudops)
-        ? window.LEAKSCOPE_SAMPLES.cloudops
-        : window.LEAKSCOPE_SAMPLES.cloudops.rows;
-      renderAll(sampleRows, "Sample: Operations & Cost");
-    }
+
+    let savedMode = "cloudops";
+    try {
+      const m = localStorage.getItem("signallens_active_mode");
+      if (VALID_MODES.includes(m)) savedMode = m;
+    } catch {}
+    loadSampleMode(savedMode, false);
   })();
 })();

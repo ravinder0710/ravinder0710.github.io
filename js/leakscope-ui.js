@@ -50,6 +50,8 @@
 
   const els = {
     tabs: document.querySelectorAll(".ls-tab"),
+    navLabLink: document.getElementById("navLabLink"),
+    navPrdLink: document.getElementById("navPrdLink"),
     samplePresetSel: document.getElementById("samplePresetSel"),
     csvInput: document.getElementById("csvFileInput"),
     sourceTag: document.getElementById("dataSourceTag"),
@@ -217,20 +219,68 @@
     }, 3200);
   }
 
+  function syncNavLinks(isCustom) {
+    if (els.navLabLink) {
+      els.navLabLink.href = isCustom
+        ? "analytics-lab.html?source=store"
+        : `analytics-lab.html?mode=${encodeURIComponent(state.mode)}`;
+    }
+    if (els.navPrdLink) {
+      els.navPrdLink.href = isCustom
+        ? "prd-studio.html?source=store"
+        : `prd-studio.html?mode=${encodeURIComponent(state.mode)}`;
+    }
+  }
+
+  function clearCustomState() {
+    state.rawCustomRows = null;
+    state.uploadedTables = null;
+    state.manualJoins = [];
+    try { localStorage.removeItem("signallens_manual_joins"); } catch {}
+    state.lastJoinRelations = [];
+    state.restoredRelations = [];
+    state.restoredTablesMeta = [];
+    state.customHeaders = [];
+    state.customFileName = "";
+    state.skipNextStoreSave = false;
+    state.visibleLimit = 20;
+    state.randomSeedRows = null;
+    if (els.csvInput) els.csvInput.value = "";
+    if (els.factPickerWrap) els.factPickerWrap.style.display = "none";
+    if (els.toggleJoinModelBtn) els.toggleJoinModelBtn.style.display = "none";
+    if (els.joinModelBar) els.joinModelBar.style.display = "none";
+    if (els.mapper) els.mapper.classList.remove("is-open");
+    if (els.resetBtn) els.resetBtn.style.display = "none";
+    if (els.sourceTag) els.sourceTag.textContent = "Source: Built-in Sample Dataset";
+    if (window.SignalLensStore && window.SignalLensStore.clearActiveDataset) {
+      window.SignalLensStore.clearActiveDataset();
+    }
+  }
+
   function getInitialMode() {
     const param = new URLSearchParams(window.location.search).get("mode");
-    return VALID_MODES.includes(param) ? param : "cloudops";
+    if (VALID_MODES.includes(param)) return param;
+    try {
+      const savedMode = localStorage.getItem("signallens_active_mode");
+      if (VALID_MODES.includes(savedMode)) return savedMode;
+    } catch {}
+    return "cloudops";
   }
 
   function setMode(mode) {
     state.mode = VALID_MODES.includes(mode) ? mode : "cloudops";
+    state.visibleLimit = 20;
+    state.randomSeedRows = null;
+    try { localStorage.setItem("signallens_active_mode", state.mode); } catch {}
     els.tabs.forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.mode === state.mode);
     });
     if (els.samplePresetSel) {
       els.samplePresetSel.value = state.mode;
     }
+    syncNavLinks(Boolean(state.rawCustomRows));
     const url = new URL(window.location.href);
+    url.searchParams.delete("source");
     url.searchParams.set("mode", state.mode);
     window.history.replaceState({}, "", url.toString());
     runAndRender();
@@ -536,8 +586,8 @@
     const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     const dayBuckets = [0, 0, 0, 0, 0, 0, 0];
     rawFiltered.forEach((r) => {
-      const d = new Date(String(r[dateColKey] || "").replace(" ", "T"));
-      if (!Number.isNaN(d.getTime())) {
+      const d = parseSmartDate(r[dateColKey]);
+      if (d) {
         dayBuckets[d.getDay()] += toNumeric(r[amtCol]) || 0;
       }
     });
@@ -1779,8 +1829,8 @@
       totalVal += v;
       const ent = String(r[entCol] || "Unknown").trim();
       entMap.set(ent, (entMap.get(ent) || 0) + v);
-      const d = new Date(String(r[dateCol] || "").replace(" ", "T"));
-      if (!Number.isNaN(d.getTime())) dayTotals[d.getDay()] += v;
+      const d = parseSmartDate(r[dateCol]);
+      if (d) dayTotals[d.getDay()] += v;
     });
 
     const sortedEnts = Array.from(entMap.entries()).sort((a, b) => b[1] - a[1]);
@@ -1972,6 +2022,12 @@
     renderTable();
     renderExecutiveBrief(result, rawFiltered);
     if (!skipFilterRebuild && state.rawCustomRows && window.SignalLensStore) {
+      syncNavLinks(true);
+      const curUrl = new URL(window.location.href);
+      if (curUrl.searchParams.has("mode")) {
+        curUrl.searchParams.delete("mode");
+        window.history.replaceState({}, "", curUrl.toString());
+      }
       if (state.skipNextStoreSave) {
         state.skipNextStoreSave = false;
       } else {
@@ -2035,6 +2091,9 @@
 
   if (els.samplePresetSel) {
     els.samplePresetSel.addEventListener("change", (e) => {
+      if (state.rawCustomRows) {
+        clearCustomState();
+      }
       setMode(e.target.value);
     });
   }
@@ -2361,6 +2420,8 @@
   if (els.clearSlicersBtn) {
     els.clearSlicersBtn.addEventListener("click", () => {
       state.slicerValues = {};
+      state.visibleLimit = 20;
+      state.randomSeedRows = null;
       renderDynamicFilters(getRawDataset());
       runAndRender(true);
       showToast("All slicers cleared.");
@@ -2419,24 +2480,8 @@
   }
 
   els.resetBtn.addEventListener("click", () => {
-    state.rawCustomRows = null;
-    state.uploadedTables = null;
-    state.manualJoins = [];
-    try { localStorage.removeItem("signallens_manual_joins"); } catch {}
-    state.lastJoinRelations = [];
-    state.customHeaders = [];
-    state.customFileName = "";
-    els.csvInput.value = "";
-    els.factPickerWrap.style.display = "none";
-    if (els.toggleJoinModelBtn) els.toggleJoinModelBtn.style.display = "none";
-    if (els.joinModelBar) els.joinModelBar.style.display = "none";
-    els.mapper.classList.remove("is-open");
-    els.resetBtn.style.display = "none";
-    els.sourceTag.textContent = "Source: Built-in Sample Dataset";
-    if (window.SignalLensStore && window.SignalLensStore.clearActiveDataset) {
-      window.SignalLensStore.clearActiveDataset();
-    }
-    runAndRender();
+    clearCustomState();
+    setMode(state.mode);
     showToast("Reset to built-in sample dataset.");
   });
 
@@ -2542,7 +2587,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `leakscope-audit-${state.mode}.csv`;
+    a.download = `signallens-audit-${state.mode}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -2602,8 +2647,7 @@
       });
 
       if (dateKey && !isNullishCell(r[dateKey])) {
-        const d = new Date(String(r[dateKey]).trim().replace(" ", "T"));
-        if (Number.isNaN(d.getTime())) badDateCount += 1;
+        if (!parseSmartDate(r[dateKey])) badDateCount += 1;
       }
     });
 
@@ -2687,9 +2731,9 @@
           if (parsed !== null) v = parsed;
         }
         if (doDates && k === dateKey) {
-          const d = new Date(String(v).trim().replace(" ", "T"));
-          if (!Number.isNaN(d.getTime())) {
-            v = d.toISOString().slice(0, 10);
+          const d = parseSmartDate(v);
+          if (d) {
+            v = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
           }
         }
         if (doCase && typeof v === "string" && !numericCols.has(k) && k !== dateKey && !/@|http/i.test(v)) {
@@ -3480,8 +3524,17 @@ print(f"Generated {N_ROWS} dummy rows across {N_FILES} file(s) in ./{OUT_DIR}/")
     });
   }
 
-  // Boot: automatically restore last uploaded/generated dataset across Page 1 <-> Page 2 <-> Page 3
+  // Boot: honor explicit ?mode= deep-links, otherwise restore active custom dataset across Page 1 <-> Page 2 <-> Page 3
   (async function boot() {
+    const params = new URLSearchParams(window.location.search);
+    const urlMode = params.get("mode");
+    const forceStore = params.get("source") === "store";
+
+    if (!forceStore && VALID_MODES.includes(urlMode)) {
+      setMode(urlMode);
+      return;
+    }
+
     if (window.SignalLensStore) {
       const saved = await window.SignalLensStore.loadActiveDataset();
       if (saved && saved.isCustom && saved.rows && saved.rows.length) {
@@ -3490,6 +3543,7 @@ print(f"Generated {N_ROWS} dummy rows across {N_FILES} file(s) in ./{OUT_DIR}/")
         state.restoredTablesMeta = saved.tablesMeta || [];
         state.skipNextStoreSave = true;
         if (els.factPickerWrap) els.factPickerWrap.style.display = "none";
+        syncNavLinks(true);
         activateFactTable(0);
         if (els.toggleJoinModelBtn && state.restoredTablesMeta.length > 1) {
           els.toggleJoinModelBtn.style.display = "inline-flex";

@@ -12,8 +12,14 @@
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <style>
+    :root {
+      --paper-card: var(--plate-solid, #fefbf2);
+      --paper-2: rgba(38, 35, 28, 0.05);
+      --serif: var(--display, "Fraunces", Georgia, serif);
+      --accent: var(--clay, #a03f20);
+    }
     *, *::before, *::after { box-sizing: border-box; }
-    body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--body); line-height: 1.5; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--body); line-height: 1.5; overflow-x: hidden; }
     .ls-wrap { max-width: 1320px; margin: 0 auto; padding: 20px 24px 64px; }
     .ls-topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--hair); }
     .ls-nav-links { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -63,8 +69,8 @@
   <main class="ls-wrap">
     <div class="ls-topbar">
       <div class="ls-nav-links">
-        <a class="ls-back" href="signallens.html">&larr; SignalLens (Main BI)</a>
-        <a class="ls-back" href="analytics-lab.html">Page 2: Analytics &amp; DS Lab</a>
+        <a class="ls-back" id="navMainLink" href="signallens.html">&larr; SignalLens (Main BI)</a>
+        <a class="ls-back" id="navLabLink" href="analytics-lab.html">Page 2: Analytics &amp; DS Lab</a>
         <a class="ls-back is-active" href="prd-studio.html">Page 3: BA &amp; PRD Studio</a>
         <a class="ls-back" href="index.html">Portfolio</a>
       </div>
@@ -124,12 +130,12 @@
 
       <div class="ls-code-grid">
         <div class="ls-code-card">
-          <strong style="font-size:13px;">3. Recommended 1:N Star Schema Tables, Columns &amp; Charts</strong>
+          <strong style="font-size:13px;">4. Recommended 1:N Star Schema Tables, Columns &amp; Charts</strong>
           <pre class="ls-code-pre" id="prdSchemaBox"></pre>
         </div>
         <div class="ls-code-card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <strong style="font-size:13px;">4. Python (Faker) Multi-File Generator</strong>
+            <strong style="font-size:13px;">5. Python (Faker) Multi-File Generator</strong>
             <button class="ls-btn" id="copyPrdPyBtn" type="button" style="padding:4px 10px;font-size:11px;">Copy Python Script</button>
           </div>
           <pre class="ls-code-pre" id="prdPyBox"></pre>
@@ -147,7 +153,7 @@
     <section class="ls-card" id="joinModelBar" style="margin-top:20px;" aria-label="Star Schema One-to-Many Relationships">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
         <div>
-          <strong style="font-size:14px;">Star Schema Model &mdash; One-to-Many (1:N) Joins</strong>
+          <strong style="font-size:14px;">6. Star Schema Model &mdash; One-to-Many (1:N) Joins</strong>
           <span class="ls-mono" id="joinModelSummaryTag" style="font-size:11px;color:var(--ink-2);margin-left:8px;">Upload 2+ CSVs or a multi-sheet Excel file in SignalLens (Page 1) to inspect &amp; edit 1:N joins</span>
         </div>
         <a class="ls-btn" href="signallens.html" style="padding:5px 10px;font-size:11px;">Back to SignalLens &rarr;</a>
@@ -173,7 +179,7 @@
     </section>
   </main>
 
-  <script src="js/signallens-store.js?v=6"></script>
-  <script src="js/prd-studio.js?v=7"></script>
+  <script src="js/signallens-store.js?v=7"></script>
+  <script src="js/prd-studio.js?v=8"></script>
 </body>
 </html>
