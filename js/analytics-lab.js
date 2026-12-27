@@ -59,8 +59,8 @@
   function isIdColumnName(col) {
     const s = String(col || "").trim();
     return (
-      /(^id$|_id$|\bid\b|_key$|\bkey$|uuid|zipcode|postal|phone|mobile|ssn)/i.test(s) ||
-      /[a-z0-9](Id|ID|Key|KEY)$/.test(s)
+      /(^id$|_id$|\bid\b|_key$|\bkey$|uuid|zipcode|postal|phone|mobile|ssn|emp\s*no|employee\s*(no|num|number|id)|staff\s*(no|num|number|id)|\bnumber$|\bnum$|\bno$)/i.test(s) ||
+      /[a-z0-9](Id|ID|Key|KEY|No|Num)$/.test(s)
     );
   }
 

@@ -322,7 +322,7 @@
       const dt = new Date(yr, mon - 1, day);
       if (!Number.isNaN(dt.getTime())) return dt;
     }
-    const iso = s.includes(" ") && !s.includes("T") ? s.replace(" ", "T") : s;
+    const iso = /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(s) ? s.replace(" ", "T") : s;
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? null : d;
   }
@@ -333,16 +333,22 @@
     }
     const s = String(val).trim();
     if (s.length < 6 || /^\d+$/.test(s)) return false;
-    return parseSmartDate(s) !== null && /[-/:T]/.test(s);
+    // Require real date structure (YYYY-MM-DD, DD/MM/YYYY, YYYY/MM/DD, or Month name) so "STAFF-1" never passes
+    const looksLikeDate =
+      /^\d{4}[-/]\d{1,2}[-/]\d{1,2}/.test(s) ||
+      /^\d{1,2}[-/]\d{1,2}[-/]\d{4}/.test(s) ||
+      /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}/i.test(s) ||
+      /^\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*/i.test(s);
+    return looksLikeDate && parseSmartDate(s) !== null;
   }
 
   function isIdColumnName(name) {
     const raw = String(name || "").trim();
     const low = raw.toLowerCase();
     return (
-      /(^id$|_id$|^id_|\bid\b|\bkey$|_key$|session|user_id|order_id|customer_id|uuid|phone|mobile|zip|pin|invoice_no|bill_no|order_no)/i.test(low) ||
+      /(^id$|_id$|^id_|\bid\b|\bkey$|_key$|session|user_id|order_id|customer_id|uuid|phone|mobile|zip|pin|invoice_no|bill_no|order_no|emp\s*no|employee\s*(no|num|number|id)|staff\s*(no|num|number|id)|account\s*(no|num|number)|\bnumber$|\bnum$|\bno$)/i.test(low) ||
       /[a-z0-9](Id|ID|Key|KEY|Uuid|UUID|No|Num)$/.test(raw) ||
-      /^(bill|order|invoice|txn|trans|receipt|ticket|cust|customer|user|emp|employee|item|product|sku)(id|no|num|key)$/i.test(low)
+      /^(bill|order|invoice|txn|trans|receipt|ticket|cust|customer|user|emp|employee|item|product|sku)(id|no|num|key|number)$/i.test(low)
     );
   }
 
@@ -364,14 +370,15 @@
       const numRatio = vals.filter((v) => toNumeric(v) !== null).length / vals.length;
       const uniqueCount = new Set(rows.slice(0, 500).map((r) => String(r[h] ?? ""))).size;
       const idName = isIdColumnName(h);
+      const isFakeDateName = /(over\s*time|overtime|monthly|daily|hourly|working\s*years|years\s*at|years\s*in|years\s*since|years\s*with|income|salary|rate|times\s*last)/i.test(low);
 
-      if (dateRatio >= 0.6 || /(date|time|timestamp|created|day|month)/.test(low)) {
+      if (!idName && (dateRatio >= 0.5 || (!isFakeDateName && dateRatio >= 0.3 && /(date|timestamp|created_at)/i.test(low)))) {
         dateCols.push(h);
         return;
       }
 
       if (!idName && numRatio >= 0.7) {
-        if (uniqueCount <= 3 && /(flag|bool|status|active|bounce)/.test(low)) {
+        if (uniqueCount <= 3 && /(flag|bool|status|active|bounce|cf_current|current\s*employee)/.test(low)) {
           statusCols.push(h);
           slicerCols.push(h);
         } else {
@@ -392,7 +399,7 @@
     });
 
     return {
-      dateCols: dateCols.length ? dateCols : headers,
+      dateCols,
       amountCols: amountCols.length ? amountCols : headers,
       entityCols: entityCols.length ? entityCols : headers,
       statusCols: statusCols.length ? statusCols : headers,
@@ -623,8 +630,8 @@
 
     const totalRiskVal = Number(String(kpi2.value || "0").replace(/[^0-9.-]/g, "")) || 0;
     const riskSharePct = totalNumeric > 0 ? ((totalRiskVal / totalNumeric) * 100).toFixed(1) + "%" : "0%";
-    const uniqueFlaggedCount = new Set((result.flagged || []).map((f) => `${f.date}|${f.entity}|${f.metricDisplay}`)).size;
-    const anomRate = Math.min(100, (uniqueFlaggedCount / rowCount) * 100).toFixed(1) + "%";
+    const uniqueFlaggedCount = Math.min(rowCount, (result.flagged || []).length);
+    const anomRate = ((uniqueFlaggedCount / rowCount) * 100).toFixed(1) + "%";
     const highCount = (result.flagged || []).filter((f) => f.severity === "HIGH").length;
     const medCount = (result.flagged || []).filter((f) => f.severity === "MEDIUM").length;
 
@@ -764,8 +771,10 @@
     const keys = rawFiltered[0] ? Object.keys(rawFiltered[0]).filter((k) => k !== "_source_file") : [];
     const extraCols = keys.filter((k) => {
       if (k === amtCol || isIdColumnName(k)) return false;
+      if (/(cf_current|current\s*employee|employee\s*count|standard\s*hours)/i.test(k)) return false;
       const sampleVals = rawFiltered.slice(0, 30).map((r) => r[k]).filter((v) => v !== null && v !== undefined && v !== "");
-      return sampleVals.length && sampleVals.every((v) => toNumeric(v) !== null);
+      if (!sampleVals.length || !sampleVals.every((v) => toNumeric(v) !== null)) return false;
+      return true;
     });
 
     if (extraCols.length) {
@@ -1339,11 +1348,21 @@
     const normalPts = [];
     const alertPts = [];
     const flaggedRows = result.flagged || [];
+    const flaggedSet = new Set();
+    const flaggedByEntAmt = new Set();
+    flaggedRows.forEach((f) => {
+      const mAmt = Number(String(f.metricDisplay || "").replace(/[^0-9.-]/g, ""));
+      const entKey = String(f.entity || "").toLowerCase();
+      if (f.date && f.date !== "Unknown" && /^\d{4}-\d{2}-\d{2}$/.test(f.date)) {
+        flaggedSet.add(`${f.date}|${entKey}`);
+      } else if (Number.isFinite(mAmt)) {
+        flaggedByEntAmt.add(`${entKey}|${Math.round(mAmt)}`);
+      }
+    });
+    const dateKeyForScatter = state.rawCustomRows ? els.mapDate.value : result.mode === "consumer" ? "timestamp" : "date";
     filteredRaw.slice(0, scatterLimit).forEach((r, idx) => {
       const y = toNumeric(r[amtCol]) || 0;
-      const dStr = String(
-        r[state.rawCustomRows ? els.mapDate.value : result.mode === "consumer" ? "timestamp" : "date"] || ""
-      ).slice(0, 10);
+      const dStr = dateKeyForScatter ? String(r[dateKeyForScatter] || "").slice(0, 10) : "";
       const ent = String(
         r[
           state.rawCustomRows
@@ -1355,9 +1374,9 @@
             : "service"
         ] || "Unknown"
       ).toLowerCase();
-      const isFlagged = flaggedRows.some(
-        (f) => f.date === dStr && (f.entity.toLowerCase() === ent || f.entity.toLowerCase().includes(ent))
-      );
+      const isFlagged = (dStr && /^\d{4}-\d{2}-\d{2}$/.test(dStr))
+        ? flaggedSet.has(`${dStr}|${ent}`)
+        : flaggedByEntAmt.has(`${ent}|${Math.round(y)}`);
       if (isFlagged) {
         if (scatterMode !== "normal") alertPts.push({ x: idx + 1, y });
       } else {
@@ -1452,10 +1471,7 @@
       });
     } else {
       const highCnt = Math.min(totalDenom, (result.flagged || []).filter((f) => f.severity === "HIGH").length);
-      const uniqueFlagged = Math.min(
-        totalDenom,
-        new Set((result.flagged || []).map((f) => `${f.date}|${f.entity}|${f.metricDisplay}`)).size
-      );
+      const uniqueFlagged = Math.min(totalDenom, (result.flagged || []).length);
       const rawVals = [filteredRaw.length, uniqueFlagged, highCnt];
       const fData = rawVals.map((v) =>
         funnelView === "pct" ? Math.round((v / totalDenom) * 1000) / 10 : v
@@ -1503,7 +1519,7 @@
     });
     if (dayCounts.every((v) => v === 0) && filteredRaw.length) {
       const fallbackDateKey = Object.keys(filteredRaw[0]).find(
-        (k) => k !== dateColKey && k !== "_source_file" && parseSmartDate(filteredRaw[0][k]) !== null
+        (k) => k !== dateColKey && k !== "_source_file" && isDateLike(filteredRaw[0][k])
       );
       if (fallbackDateKey) {
         filteredRaw.forEach((r) => {
@@ -1986,6 +2002,7 @@
     const bottomEnt = sortedEnts.length > 1 ? sortedEnts[sortedEnts.length - 1] : null;
 
     let peakDay = 0;
+    let hasDateActivity = dayTotals.some((v) => v > 0);
     dayTotals.forEach((v, i) => {
       if (v > dayTotals[peakDay]) peakDay = i;
     });
@@ -2023,7 +2040,8 @@
     };
 
     const sourceName = state.customFileName || `SignalLens (${result.mode})`;
-    const keyFindings = `Audited ${rows.length.toLocaleString("en-US")} records totaling ${fmtCompact(totalVal)} across ${sortedEnts.length} ${prettyLabel(entCol)} segments. "${topEnt ? topEnt[0] : "N/A"}" leads at ${topShare}% share (${fmtCompact(topEnt ? topEnt[1] : 0)}), while ${dayNames[peakDay]} is the peak activity day (${peakDayPct}%). Overall ${prettyLabel(amtCol)} is ${trendDesc}.`;
+    const peakClause = hasDateActivity ? `, while ${dayNames[peakDay]} is the peak activity day (${peakDayPct}%). Overall ${prettyLabel(amtCol)} is ${trendDesc}.` : `. (No timestamp column detected — day-of-week trend skipped.)`;
+    const keyFindings = `Audited ${rows.length.toLocaleString("en-US")} records totaling ${fmtCompact(totalVal)} across ${sortedEnts.length} ${prettyLabel(entCol)} segments. "${topEnt ? topEnt[0] : "N/A"}" leads at ${topShare}% share (${fmtCompact(topEnt ? topEnt[1] : 0)})${peakClause}`;
 
     const riskSignals = flagged.length
       ? `Flagged ${flagged.length.toLocaleString("en-US")} exceptions (${highCnt} HIGH, ${medCnt} MEDIUM) representing ${fmtCompact(totalRiskVal)} (${riskPct}% of total volume). Primary variance driver: "${topDriver}".`
@@ -2037,7 +2055,7 @@
         : `Single-segment dataset audited; slice by secondary dimensions (region, tier, status) to isolate sub-group drivers.`;
     const conclusion = `${concentrationNote} ${Number(riskPct) >= 20 ? `With ${riskPct}% variance above baseline, tightening threshold controls on "${topDriver}" offers immediate optimization.` : `Operational variance is contained at ${riskPct}%, indicating healthy baseline predictability.`}`;
 
-    const actions = `1) Audit top HIGH-severity "${topDriver}" records in the table above. 2) Benchmark "${topEnt ? topEnt[0] : "top segment"}" against ${bottomEnt ? `"${bottomEnt[0]}"` : "peers"} to replicate efficiency or cap overspend. 3) Export the filtered CSV report for stakeholder review and set alerts for ${dayNames[peakDay]} peak spikes.`;
+    const actions = `1) Audit top HIGH-severity "${topDriver}" records in the table above. 2) Benchmark "${topEnt ? topEnt[0] : "top segment"}" against ${bottomEnt ? `"${bottomEnt[0]}"` : "peers"} to replicate efficiency or cap overspend. 3) Export the filtered CSV report for stakeholder review${hasDateActivity ? ` and set alerts for ${dayNames[peakDay]} peak spikes` : " and review flagged cohorts"}.`;
 
     const cards = [
       ["Key Findings (What Happened)", keyFindings],
@@ -2083,11 +2101,11 @@
     }
 
     const colLow = String(amountCol || "").toLowerCase();
-    if (/(inr|rs|rupee|₹)/.test(colLow)) return "₹";
-    if (/(myr|_rm$|rm_)/.test(colLow)) return "RM";
-    if (/(eur|€)/.test(colLow)) return "€";
-    if (/(gbp|£)/.test(colLow)) return "£";
-    if (/(usd|\$)/.test(colLow)) return "$";
+    if (/(\binr\b|\brs\.?\b|rupee|₹|_inr\b|_rs\b)/i.test(colLow)) return "₹";
+    if (/(\bmyr\b|_rm$|^rm_)/i.test(colLow)) return "RM";
+    if (/(\beur\b|€)/i.test(colLow)) return "€";
+    if (/(\bgbp\b|£)/i.test(colLow)) return "£";
+    if (/(\busd\b|\$)/i.test(colLow)) return "$";
 
     if (amountCol) {
       for (const r of sample) {
@@ -2127,19 +2145,23 @@
   function applyCurrencyToResult(result, sym) {
     if (!result || result.currency === sym) return;
     const oldSym = result.currency || "$";
+    const escapedOld = oldSym.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const symNumRe = new RegExp(`${escapedOld}(?=\\d)`, "g");
     result.currency = sym;
     if (result.metricLabel) {
       result.metricLabel = result.metricLabel.replace(`(${oldSym})`, `(${sym})`);
     }
     (result.kpis || []).forEach((k) => {
-      if (typeof k.value === "string" && k.value.startsWith(oldSym)) {
-        k.value = sym + k.value.slice(oldSym.length);
-      }
+      if (typeof k.value === "string") k.value = k.value.replace(symNumRe, sym);
+      if (typeof k.sub === "string") k.sub = k.sub.replace(symNumRe, sym);
+    });
+    (result.breakdown || []).forEach((b) => {
+      if (typeof b.label === "string") b.label = b.label.replace(symNumRe, sym);
     });
     (result.flagged || []).forEach((f) => {
-      if (typeof f.metricDisplay === "string" && f.metricDisplay.startsWith(oldSym)) {
-        f.metricDisplay = sym + f.metricDisplay.slice(oldSym.length);
-      }
+      if (typeof f.metricDisplay === "string") f.metricDisplay = f.metricDisplay.replace(symNumRe, sym);
+      if (typeof f.reason === "string") f.reason = f.reason.replace(symNumRe, sym);
+      if (typeof f.action === "string") f.action = f.action.replace(symNumRe, sym);
     });
   }
 
@@ -2166,6 +2188,12 @@
     state.lastResult = result;
     renderKPIs(result);
     renderCharts(result);
+    if (window.SignalLensHrSuite && window.SignalLensHrSuite.render) {
+      window.SignalLensHrSuite.render({
+        rows: rawFiltered,
+        currency: activeCurrency,
+      });
+    }
     if (window.SignalLensDaxSuite && window.SignalLensDaxSuite.render) {
       window.SignalLensDaxSuite.render({
         tables: state.uploadedTables || [],
@@ -2429,25 +2457,27 @@
     state.customFileName = factTable.name;
 
     const profile = profileColumns(joined.headers, joined.rows);
-    const nonWeightAmt = profile.amountCols.filter((c) => !/(weight|ratio|pct|rate|score|index)/i.test(c));
+    const nonWeightAmt = profile.amountCols.filter((c) => !/(weight|ratio|pct|rate|score|index|years|months|days|age|count|distance|rating|level|number|satisfaction|hike|option|times|cf_current|standard\s*hours)/i.test(c));
     const amtPool = nonWeightAmt.length ? nonWeightAmt : profile.amountCols;
+    const nonBinaryEnt = profile.entityCols.filter((c) => !/^(attrition|over\s*time|over18|cf_attrition\s*label|is_?\w+)$/i.test(c.trim()));
+    const entPool = nonBinaryEnt.length ? nonBinaryEnt : profile.entityCols;
 
     populateSelect(
       els.mapDate,
       profile.dateCols,
-      guessColumn(profile.dateCols, ["orderdate", "saledate", "date", "time", "timestamp", "created"]),
-      false
+      profile.dateCols.length ? guessColumn(profile.dateCols, ["orderdate", "saledate", "date", "time", "timestamp", "created"]) : "",
+      true
     );
     populateSelect(
       els.mapEntity,
       profile.entityCols,
-      guessColumn(profile.entityCols, ["branch", "product", "category", "service", "vendor", "item", "merchant", "channel", "app"]),
+      guessColumn(entPool, ["branch", "department", "job role", "jobrole", "product", "category", "service", "vendor", "item", "merchant", "channel", "app"]),
       false
     );
     populateSelect(
       els.mapAmount,
-      amtPool,
-      guessColumn(amtPool, ["netlinesales", "netsales", "net_sales", "billamount", "total_sales", "grosslinesales", "gross_sales", "total_amount", "revenue", "sales", "amount", "cost", "spend", "price", "total", "profit", "value"]),
+      profile.amountCols,
+      guessColumn(amtPool, ["netlinesales", "netsales", "net_sales", "billamount", "monthly income", "monthly_income", "monthlyincome", "salary", "compensation", "total_sales", "grosslinesales", "gross_sales", "total_amount", "revenue", "sales", "amount", "cost", "spend", "price", "income", "profit", "total", "value"]),
       false
     );
     populateSelect(
