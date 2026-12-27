@@ -2061,6 +2061,16 @@
     state.lastResult = result;
     renderKPIs(result);
     renderCharts(result);
+    if (window.SignalLensDaxSuite && window.SignalLensDaxSuite.render) {
+      window.SignalLensDaxSuite.render({
+        tables: state.uploadedTables || [],
+        factRows: rawFiltered,
+        allFactRows: getRawDataset(),
+        slicerValues: state.slicerValues,
+        currency: activeCurrency,
+        factName: state.customFileName,
+      });
+    }
     renderTable();
     renderExecutiveBrief(result, rawFiltered);
     if (!skipFilterRebuild && state.rawCustomRows && window.SignalLensStore) {
@@ -2314,7 +2324,7 @@
     populateSelect(
       els.mapAmount,
       amtPool,
-      guessColumn(amtPool, ["total_sales", "gross_sales", "net_sales", "total_amount", "revenue", "sales", "amount", "cost", "spend", "price", "total", "profit", "value"]),
+      guessColumn(amtPool, ["netlinesales", "netsales", "net_sales", "billamount", "total_sales", "grosslinesales", "gross_sales", "total_amount", "revenue", "sales", "amount", "cost", "spend", "price", "total", "profit", "value"]),
       false
     );
     populateSelect(
