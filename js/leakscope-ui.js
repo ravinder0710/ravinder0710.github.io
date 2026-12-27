@@ -263,6 +263,8 @@
     state.streamSummary = null;
     if (els.streamSummaryBanner) { els.streamSummaryBanner.style.display = "none"; els.streamSummaryBanner.innerHTML = ""; }
     if (els.streamProgressBar) els.streamProgressBar.style.display = "none";
+    const ddEl = document.getElementById("autoDimDateStrip");
+    if (ddEl) { ddEl.style.display = "none"; ddEl.innerHTML = ""; }
     if (window.SignalLensStore && window.SignalLensStore.clearActiveDataset) {
       window.SignalLensStore.clearActiveDataset();
     }
@@ -2451,13 +2453,33 @@
     els.toggleJoinModelBtn.textContent = `Star Schema (1:N · ${relations.length}) ↗`;
   }
 
-  function activateFactTable(idx) {
+  function activateFactTable(idx, overrideDateCol) {
     const tables = state.uploadedTables;
     if (!tables || !tables[idx]) return;
     state.activeFactIdx = idx;
     const factTable = tables[idx];
     const joined = autoJoinStarSchema(factTable, tables);
     state.lastJoinRelations = joined.relations || [];
+
+    // Auto-build continuous Dim_Date calendar & 1:N join onto exact matching Fact date column
+    let autoCal = null;
+    if (window.SignalLensDimDate && window.SignalLensDimDate.buildAndJoin && joined.rows && joined.rows.length) {
+      autoCal = window.SignalLensDimDate.buildAndJoin(joined.rows, factTable.name, overrideDateCol || "", true);
+      if (autoCal && autoCal.rows && autoCal.rows.length) {
+        (autoCal.enrichFields || []).forEach((f) => {
+          if (!joined.headers.includes(f)) joined.headers.push(f);
+        });
+        if (!state.lastJoinRelations.some((r) => /dim[_-]?date/i.test(String(r.dimName || "")))) {
+          state.lastJoinRelations.push(autoCal.relation);
+        }
+        window.SignalLensDimDate.renderStrip(autoCal, {
+          onChangeCol: (newCol) => activateFactTable(idx, newCol),
+        });
+      } else {
+        window.SignalLensDimDate.renderStrip(null);
+      }
+    }
+
     renderJoinModelUI(tables, factTable, state.lastJoinRelations);
 
     state.rawCustomRows = joined.rows;
@@ -2465,6 +2487,9 @@
     state.customFileName = factTable.name;
 
     const profile = profileColumns(joined.headers, joined.rows);
+    if (autoCal && autoCal.activeCol && !profile.dateCols.includes(autoCal.activeCol)) {
+      profile.dateCols.unshift(autoCal.activeCol);
+    }
     const nonWeightAmt = profile.amountCols.filter((c) => !/(weight|ratio|pct|rate|score|index|years|months|days|age|count|distance|rating|level|number|satisfaction|hike|option|times|cf_current|standard\s*hours)/i.test(c));
     const amtPool = nonWeightAmt.length ? nonWeightAmt : profile.amountCols;
     const nonBinaryEnt = profile.entityCols.filter((c) => !/^(attrition|over\s*time|over18|cf_attrition\s*label|is_?\w+)$/i.test(c.trim()));
@@ -2473,7 +2498,9 @@
     populateSelect(
       els.mapDate,
       profile.dateCols,
-      profile.dateCols.length ? guessColumn(profile.dateCols, ["orderdate", "saledate", "date", "time", "timestamp", "created"]) : "",
+      (overrideDateCol && profile.dateCols.includes(overrideDateCol))
+        ? overrideDateCol
+        : (autoCal && autoCal.activeCol) || (profile.dateCols.length ? guessColumn(profile.dateCols, ["orderdate", "saledate", "date", "time", "timestamp", "created"]) : ""),
       true
     );
     populateSelect(
