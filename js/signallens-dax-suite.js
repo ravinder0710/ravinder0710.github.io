@@ -155,6 +155,10 @@
     const tCust = findTable(tables, /dim[_-]?customer/i);
     const tMenu = findTable(tables, /dim[_-]?menuitem/i);
     const tTable = findTable(tables, /dim[_-]?table/i);
+    const tPromo = findTable(tables, /dim[_-]?promotion/i);
+    const tStaff = findTable(tables, /dim[_-]?staff/i);
+    const tPlatform = findTable(tables, /dim[_-]?platform/i);
+    const tContent = findTable(tables, /fact[_-]?platformcontent/i);
     const tFollowers = findTable(tables, /fact[_-]?platformfollowers/i);
 
     const salesRows = tSales ? filterByBranch(tSales.rows, activeBranchKeys) : (hasCol(factRows, "NetSales") || hasCol(factRows, "BillAmount") ? factRows : null);
@@ -166,6 +170,7 @@
     const walletRows = tWallet ? filterByBranch(tWallet.rows, activeBranchKeys) : null;
     const voucherRows = tVoucher ? filterByBranch(tVoucher.rows, activeBranchKeys) : null;
     const enquiryRows = tEnquiry ? filterByBranch(tEnquiry.rows, activeBranchKeys) : null;
+    const contentRows = tContent ? tContent.rows : null;
     const actionRows = tAction
       ? (activeBranchKeys ? tAction.rows.filter((r) => String(r.BranchKey) === "0" || activeBranchKeys.has(String(r.BranchKey ?? "").trim())) : tAction.rows)
       : null;
@@ -248,7 +253,60 @@
       }
     }
 
-    if (orderRows && orderRows.length && (hasCol(orderRows, "NetLineSales") || hasCol(orderRows, "GrossProfit"))) {
+    const streamSum = ctx.streamSummary || null;
+    const useExactStreamOrder = Boolean(
+      streamSum &&
+      !activeBranchKeys &&
+      streamSum.dax &&
+      (streamSum.dax.hasCost || streamSum.dax.hasProfit || streamSum.dax.hasLineType) &&
+      (!tOrder || /fact[_-]?orderitems/i.test(String(streamSum.fileName || "")))
+    );
+
+    if (useExactStreamOrder) {
+      const d = streamSum.dax;
+      if (!totalNetSales) {
+        totalNetSales = d.oNet;
+        const bCnt = d.billCount || streamSum.totalRows;
+        commercialCards.push({
+          label: "Total Net Line Sales (Exact)",
+          value: fmtCompact(d.oNet, sym),
+          sub: `${bCnt.toLocaleString("en-US")}${d.billCountExact ? "" : "+"} bills · ${streamSum.totalRows.toLocaleString("en-US")} streamed rows`,
+        });
+      }
+      const foodCostPct = fmtPct(d.oCost, d.oNet);
+      const gpPct = fmtPct(d.oGp, d.oNet);
+      if (d.oGp !== 0) {
+        commercialCards.push({
+          label: "Gross Profit & Margin (Exact)",
+          value: fmtCompact(d.oGp, sym),
+          sub: `${gpPct !== null ? gpPct.toFixed(1) : "0"}% gross margin (${streamSum.fileSizeMB} MB scan)`,
+        });
+      }
+      if (foodCostPct !== null && d.oCost > 0) {
+        commercialCards.push({
+          label: "Food Cost % (COGS · Exact)",
+          value: `${foodCostPct.toFixed(1)}%`,
+          sub: `${fmtCompact(d.oCost, sym)} · ${d.highFcLines.toLocaleString("en-US")} lines >45%`,
+          alert: foodCostPct >= 40 || d.highFcLines > streamSum.totalRows * 0.15,
+        });
+      }
+      if (d.drinkSales > 0 || d.addOnSales > 0) {
+        commercialCards.push({
+          label: "Drink & Add-On Sales (Exact)",
+          value: fmtCompact(d.drinkSales + d.addOnSales, sym),
+          sub: `Drinks ${fmtCompact(d.drinkSales, sym)} · Add-Ons ${fmtCompact(d.addOnSales, sym)}`,
+        });
+      }
+      if (d.deepDiscLines > 0 && !commercialCards.some((c) => c.label === "Discount Leakage")) {
+        const discPct = fmtPct(d.oDisc, d.oGross);
+        commercialCards.push({
+          label: "Discount Leak Lines (Exact)",
+          value: fmtCompact(d.oDisc, sym),
+          sub: `${discPct ? discPct.toFixed(1) : "0"}% of gross · ${d.deepDiscLines.toLocaleString("en-US")} lines ≥20%`,
+          alert: true,
+        });
+      }
+    } else if (orderRows && orderRows.length && (hasCol(orderRows, "NetLineSales") || hasCol(orderRows, "GrossProfit"))) {
       let oNet = 0;
       let oGross = 0;
       let oDisc = 0;
@@ -468,14 +526,23 @@
       sym,
       activeBranchLabel,
       branchInfo,
+      streamSummary: ctx.streamSummary || null,
+      activeBranchKeys,
       salesRows,
       orderRows,
       targetRows,
       bookingRows,
       reviewRows,
       aiRows,
+      walletRows,
+      enquiryRows,
+      contentRows,
+      actionRows,
       tMenu,
       tCust,
+      tPromo,
+      tStaff,
+      tPlatform,
       commercialCards,
       opsCards,
     };
@@ -515,15 +582,23 @@
     const chartConfigs = [];
 
     // Chart 1: Branch Target vs Actual Achievement (when Fact_Target exists)
-    if (m.targetRows && m.targetRows.length && (m.salesRows || m.orderRows)) {
-      const srcRows = m.salesRows || m.orderRows;
-      const amtKey = hasCol(srcRows, "NetSales") ? "NetSales" : "NetLineSales";
+    if (m.targetRows && m.targetRows.length && (m.salesRows || m.orderRows || (m.streamSummary && m.streamSummary.branchAgg && m.streamSummary.branchAgg.size))) {
       const actMap = new Map();
       const tgtMap = new Map();
-      srcRows.forEach((r) => {
-        const bk = String(r.BranchKey ?? "").trim();
-        if (bk) actMap.set(bk, (actMap.get(bk) || 0) + toNum(r[amtKey]));
-      });
+      if (m.salesRows) {
+        m.salesRows.forEach((r) => {
+          const bk = String(r.BranchKey ?? "").trim();
+          if (bk) actMap.set(bk, (actMap.get(bk) || 0) + toNum(r.NetSales));
+        });
+      } else if (m.streamSummary && !m.activeBranchKeys && m.streamSummary.branchAgg && m.streamSummary.branchAgg.size) {
+        m.streamSummary.branchAgg.forEach((v, k) => actMap.set(k, v));
+      } else if (m.orderRows) {
+        const amtKey = hasCol(m.orderRows, "NetSales") ? "NetSales" : "NetLineSales";
+        m.orderRows.forEach((r) => {
+          const bk = String(r.BranchKey ?? "").trim();
+          if (bk) actMap.set(bk, (actMap.get(bk) || 0) + toNum(r[amtKey]));
+        });
+      }
       m.targetRows.forEach((r) => {
         const bk = String(r.BranchKey ?? "").trim();
         if (bk) tgtMap.set(bk, (tgtMap.get(bk) || 0) + toNum(r.WeightedMonthlyTarget));
@@ -599,22 +674,26 @@
     }
 
     // Chart 3: Menu Engineering — Top Dishes by Gross Profit & Food Cost %
-    if (m.orderRows && m.orderRows.length && (hasCol(m.orderRows, "ItemNameEN") || hasCol(m.orderRows, "MenuItemKey"))) {
-      const menuMap = new Map();
-      if (m.tMenu && m.tMenu.rows) {
-        m.tMenu.rows.forEach((mi) => {
-          menuMap.set(String(mi.MenuItemKey), String(mi.ItemNameEN || mi.ItemNameCN || `Dish ${mi.MenuItemKey}`));
+    if ((m.streamSummary && !m.activeBranchKeys && m.streamSummary.dishAgg && m.streamSummary.dishAgg.size >= 2) || (m.orderRows && m.orderRows.length && (hasCol(m.orderRows, "ItemNameEN") || hasCol(m.orderRows, "MenuItemKey")))) {
+      const dishMap = new Map();
+      if (m.streamSummary && !m.activeBranchKeys && m.streamSummary.dishAgg && m.streamSummary.dishAgg.size >= 2) {
+        m.streamSummary.dishAgg.forEach((d, name) => dishMap.set(name, d));
+      } else {
+        const menuMap = new Map();
+        if (m.tMenu && m.tMenu.rows) {
+          m.tMenu.rows.forEach((mi) => {
+            menuMap.set(String(mi.MenuItemKey), String(mi.ItemNameEN || mi.ItemNameCN || `Dish ${mi.MenuItemKey}`));
+          });
+        }
+        m.orderRows.forEach((r) => {
+          const name = r.ItemNameEN || menuMap.get(String(r.MenuItemKey)) || `Item #${r.MenuItemKey}`;
+          const cur = dishMap.get(name) || { sales: 0, cost: 0, gp: 0 };
+          cur.sales += toNum(r.NetLineSales || r.GrossLineSales);
+          cur.cost += toNum(r.LineCost);
+          cur.gp += toNum(r.GrossProfit);
+          dishMap.set(name, cur);
         });
       }
-      const dishMap = new Map();
-      m.orderRows.forEach((r) => {
-        const name = r.ItemNameEN || menuMap.get(String(r.MenuItemKey)) || `Item #${r.MenuItemKey}`;
-        const cur = dishMap.get(name) || { sales: 0, cost: 0, gp: 0 };
-        cur.sales += toNum(r.NetLineSales || r.GrossLineSales);
-        cur.cost += toNum(r.LineCost);
-        cur.gp += toNum(r.GrossProfit);
-        dishMap.set(name, cur);
-      });
       const topDishes = Array.from(dishMap.entries())
         .map(([name, d]) => ({ name, sales: d.sales, gp: d.gp, fcPct: d.sales > 0 ? (d.cost / d.sales) * 100 : 0 }))
         .sort((a, b) => b.gp - a.gp)
@@ -724,29 +803,348 @@
       });
     }
 
+    // Chart 7: Monthly Actual vs Weighted Target Pacing & Cumulative YTD (Page 2)
+    if (m.targetRows && m.targetRows.length && (m.salesRows || m.orderRows)) {
+      const srcRows = m.salesRows || m.orderRows;
+      const amtKey = hasCol(srcRows, "NetSales") ? "NetSales" : "NetLineSales";
+      const actM = new Map();
+      const tgtM = new Map();
+      const toYm = (dk) => {
+        const s = String(dk || "").trim();
+        if (/^\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}`;
+        if (/^\d{4}-\d{2}/.test(s)) return s.slice(0, 7);
+        return "";
+      };
+      srcRows.forEach((r) => {
+        const ym = toYm(r.DateKey || r.YearMonth || r.Date);
+        if (ym) actM.set(ym, (actM.get(ym) || 0) + toNum(r[amtKey]));
+      });
+      m.targetRows.forEach((r) => {
+        const ym = toYm(r.YearMonth || r.MonthStartDateKey);
+        if (ym) tgtM.set(ym, (tgtM.get(ym) || 0) + toNum(r.WeightedMonthlyTarget));
+      });
+      const yms = Array.from(new Set([...actM.keys(), ...tgtM.keys()])).sort();
+      if (yms.length >= 2) {
+        let cumAct = 0;
+        let cumTgt = 0;
+        const cumActArr = [];
+        const cumTgtArr = [];
+        yms.forEach((ym) => {
+          cumAct += actM.get(ym) || 0;
+          cumTgt += tgtM.get(ym) || 0;
+          cumActArr.push(Math.round(cumAct));
+          cumTgtArr.push(Math.round(cumTgt));
+        });
+        chartConfigs.push({
+          id: "daxChartYtd",
+          title: `Cumulative YTD Sales vs Target Pacing (${m.sym})`,
+          sub: "Monthly cumulative trajectory against board target",
+          config: {
+            type: "line",
+            data: {
+              labels: yms,
+              datasets: [
+                { label: "Cumulative Actual", data: cumActArr, borderColor: "#2f5d50", backgroundColor: "rgba(47,93,80,0.10)", fill: true, tension: 0.3, borderWidth: 2.5 },
+                { label: "Cumulative Target", data: cumTgtArr, borderColor: "#a03f20", borderDash: [6, 4], fill: false, tension: 0.3, borderWidth: 2 },
+              ],
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: true, position: "top", labels: { boxWidth: 10, font: { size: 11 } } } },
+              scales: { y: { beginAtZero: true, ticks: { callback: (v) => fmtCompact(v, m.sym) } }, x: { grid: { display: false } } },
+            },
+          },
+        });
+      }
+    }
+
+    // Chart 8: Promotion Performance & Gross Margin % Audit (Pages 6-7)
+    if (m.orderRows && m.orderRows.length && hasCol(m.orderRows, "PromotionKey")) {
+      const pNames = new Map([["0", "No Promo (Full Price)"]]);
+      if (m.tPromo && m.tPromo.rows) {
+        m.tPromo.rows.forEach((p) => pNames.set(String(p.PromotionKey), String(p.PromoName || p.PromoCode || `Promo ${p.PromotionKey}`)));
+      }
+      const pAgg = new Map();
+      const hasNLS = hasCol(m.orderRows, "NetLineSales");
+      const hasLC = hasCol(m.orderRows, "LineCost");
+      const hasGP = hasCol(m.orderRows, "GrossProfit");
+      m.orderRows.forEach((r) => {
+        const pk = String(r.PromotionKey ?? "0");
+        const ns = hasNLS ? toNum(r.NetLineSales) : toNum(r.GrossLineSales);
+        const lc = hasLC ? toNum(r.LineCost) : 0;
+        const gp = hasGP ? toNum(r.GrossProfit) : ns - lc;
+        const cur = pAgg.get(pk) || { sales: 0, gp: 0 };
+        cur.sales += ns; cur.gp += gp;
+        pAgg.set(pk, cur);
+      });
+      const pArr = Array.from(pAgg.entries())
+        .map(([pk, v]) => ({ name: pNames.get(pk) || `Promo #${pk}`, sales: v.sales, marginPct: v.sales > 0 ? (v.gp / v.sales) * 100 : 0 }))
+        .sort((a, b) => b.sales - a.sales)
+        .slice(0, 8);
+      if (pArr.length >= 2) {
+        chartConfigs.push({
+          id: "daxChartPromo",
+          title: `Promotion Revenue & Gross Margin % (${m.sym})`,
+          sub: "Red = margin-diluting promo (<55% gross margin)",
+          config: {
+            type: "bar",
+            data: {
+              labels: pArr.map((p) => `${p.name.slice(0, 22)} (${p.marginPct.toFixed(0)}% GM)`),
+              datasets: [{ label: "Net Sales", data: pArr.map((p) => Math.round(p.sales)), backgroundColor: pArr.map((p) => (p.marginPct < 55 ? "#a03f20" : "#2f5d50")), borderRadius: 4 }],
+            },
+            options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { callback: (v) => fmtCompact(v, m.sym) } }, y: { grid: { display: false } } } },
+          },
+        });
+      }
+    }
+
+    // Chart 9: VIP Room, Banquet & ServiceType Revenue Mix (Page 12)
+    if (m.salesRows && m.salesRows.length && hasCol(m.salesRows, "ServiceType")) {
+      const svMap = new Map();
+      m.salesRows.forEach((r) => {
+        const s = String(r.ServiceType || "Other").trim();
+        svMap.set(s, (svMap.get(s) || 0) + toNum(r.NetSales));
+      });
+      const svArr = Array.from(svMap.entries()).sort((a, b) => b[1] - a[1]);
+      if (svArr.length >= 2) {
+        chartConfigs.push({
+          id: "daxChartService",
+          title: `Dining & VIP Room Mix (${m.sym})`,
+          sub: "Dine-in vs Takeaway vs VIP Room vs Event revenue",
+          config: {
+            type: "doughnut",
+            data: {
+              labels: svArr.map((x) => `${x[0]} (${fmtCompact(x[1], m.sym)})`),
+              datasets: [{ data: svArr.map((x) => Math.round(x[1])), backgroundColor: ["#2f5d50", "#a03f20", "#c97a3e", "#5b7c99", "#7b6d8d"] }],
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "right" } } },
+          },
+        });
+      }
+    }
+
+    // Chart 10: Membership Tier & Wallet Flow (Pages 13-15)
+    if (m.tCust && m.tCust.rows && hasCol(m.tCust.rows, "Tier")) {
+      const tierMap = new Map();
+      m.tCust.rows.forEach((c) => {
+        if (String(c.CustomerKey) === "0") return;
+        const tr = String(c.Tier || "Standard").trim();
+        tierMap.set(tr, (tierMap.get(tr) || 0) + 1);
+      });
+      const tierArr = Array.from(tierMap.entries()).sort((a, b) => b[1] - a[1]);
+      if (tierArr.length >= 2) {
+        chartConfigs.push({
+          id: "daxChartTier",
+          title: "Membership Tier Distribution (Members)",
+          sub: "Bronze → Silver → Gold → Platinum → Corporate",
+          config: {
+            type: "bar",
+            data: {
+              labels: tierArr.map((t) => t[0]),
+              datasets: [{ data: tierArr.map((t) => t[1]), backgroundColor: ["#b88b4a", "#7b6d8d", "#c97a3e", "#2f5d50", "#a03f20"], borderRadius: 4 }],
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true }, x: { grid: { display: false } } } },
+          },
+        });
+      }
+    }
+
+    // Chart 11: 10-Platform Omnichannel Enquiries & Conversions (Pages 16-19)
+    if (m.enquiryRows && m.enquiryRows.length && hasCol(m.enquiryRows, "PlatformKey")) {
+      const plNames = new Map([["0", "Direct / Walk-In"]]);
+      if (m.tPlatform && m.tPlatform.rows) {
+        m.tPlatform.rows.forEach((p) => plNames.set(String(p.PlatformKey), String(p.PlatformName || `Platform ${p.PlatformKey}`)));
+      }
+      const plAgg = new Map();
+      m.enquiryRows.forEach((r) => {
+        const pk = String(r.PlatformKey ?? "0");
+        const cur = plAgg.get(pk) || { total: 0, conv: 0 };
+        cur.total += 1;
+        if (String(r.ConvertedToBooking || "").toLowerCase() === "yes") cur.conv += 1;
+        plAgg.set(pk, cur);
+      });
+      const plArr = Array.from(plAgg.entries())
+        .map(([pk, v]) => ({ name: plNames.get(pk) || `Platform ${pk}`, total: v.total, conv: v.conv }))
+        .sort((a, b) => b.total - a.total)
+        .slice(0, 10);
+      if (plArr.length >= 2) {
+        chartConfigs.push({
+          id: "daxChartPlatform",
+          title: "Omnichannel Enquiries vs Bookings (Platforms)",
+          sub: "Enquiry lead volume vs confirmed booking conversions",
+          config: {
+            type: "bar",
+            data: {
+              labels: plArr.map((p) => p.name),
+              datasets: [
+                { label: "Total Enquiries", data: plArr.map((p) => p.total), backgroundColor: "rgba(38,35,28,0.28)", borderRadius: 4 },
+                { label: "Converted to Booking", data: plArr.map((p) => p.conv), backgroundColor: "#2f5d50", borderRadius: 4 },
+              ],
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: true, position: "top", labels: { boxWidth: 10, font: { size: 11 } } } }, scales: { y: { beginAtZero: true }, x: { grid: { display: false } } } },
+          },
+        });
+      }
+    }
+
+    // Chart 12: Staff Upsell Champions & AI Auto-Reply Topics (Pages 20-21)
+    if (m.salesRows && m.salesRows.length && hasCol(m.salesRows, "StaffKey") && hasCol(m.salesRows, "UpsellAmount")) {
+      const sNames = new Map([["0", "Self-Service / App"]]);
+      if (m.tStaff && m.tStaff.rows) {
+        m.tStaff.rows.forEach((s) => sNames.set(String(s.StaffKey), String(s.StaffName || `Staff ${s.StaffKey}`)));
+      }
+      const sAgg = new Map();
+      m.salesRows.forEach((r) => {
+        const sk = String(r.StaffKey ?? "0");
+        if (sk === "0") return;
+        sAgg.set(sk, (sAgg.get(sk) || 0) + toNum(r.UpsellAmount));
+      });
+      const sArr = Array.from(sAgg.entries())
+        .map(([sk, v]) => ({ name: sNames.get(sk) || `Staff #${sk}`, v }))
+        .sort((a, b) => b.v - a.v)
+        .slice(0, 8);
+      if (sArr.length >= 2) {
+        chartConfigs.push({
+          id: "daxChartStaff",
+          title: `Top Staff Upsell Champions (${m.sym})`,
+          sub: "Drinks + Add-On upsell attachment by staff",
+          config: {
+            type: "bar",
+            data: {
+              labels: sArr.map((s) => s.name),
+              datasets: [{ label: "Upsell Amount", data: sArr.map((s) => Math.round(s.v)), backgroundColor: "#b88b4a", borderRadius: 4 }],
+            },
+            options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { callback: (v) => fmtCompact(v, m.sym) } }, y: { grid: { display: false } } } },
+          },
+        });
+      }
+    }
+
+    // Bonus Chart 13 (when AI log present): AI Auto-Reply Success % by Topic
+    if (m.aiRows && m.aiRows.length && hasCol(m.aiRows, "Topic")) {
+      const tAgg = new Map();
+      m.aiRows.forEach((r) => {
+        const tp = String(r.Topic || "General").trim();
+        const cur = tAgg.get(tp) || { tot: 0, succ: 0 };
+        cur.tot += 1;
+        if (String(r.AISuccess || "").toLowerCase() === "yes") cur.succ += 1;
+        tAgg.set(tp, cur);
+      });
+      const tArr = Array.from(tAgg.entries())
+        .map(([tp, v]) => ({ tp, pct: (v.succ / v.tot) * 100 }))
+        .sort((a, b) => b.pct - a.pct);
+      if (tArr.length >= 2) {
+        chartConfigs.push({
+          id: "daxChartAiTopics",
+          title: "AI Auto-Reply Success % by Topic",
+          sub: "Highlights topics needing human handover improvement",
+          config: {
+            type: "bar",
+            data: {
+              labels: tArr.map((x) => x.tp),
+              datasets: [{ label: "Success %", data: tArr.map((x) => Math.round(x.pct * 10) / 10), backgroundColor: tArr.map((x) => (x.pct >= 75 ? "#2f5d50" : "#a03f20")), borderRadius: 4 }],
+            },
+            options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, max: 100, ticks: { callback: (v) => `${v}%` } }, y: { grid: { display: false } } } },
+          },
+        });
+      }
+    }
+
+    // Priority Action Plan Table HTML (Page 24 — Fact_ActionPlan)
+    let actionPlanHtml = "";
+    if (m.actionRows && m.actionRows.length) {
+      const topActions = [...m.actionRows]
+        .sort((a, b) => toNum(b.ExpectedImpactRM) - toNum(a.ExpectedImpactRM))
+        .slice(0, 10);
+      actionPlanHtml = `
+        <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--hair);">
+          <div class="ls-card-title" style="margin-bottom:8px;">
+            <div class="ls-chart-head-left">
+              <span>Management Action Plan Roadmap (Top ${topActions.length} of ${m.actionRows.length} Initiatives)</span>
+              <span class="ls-chart-sub">Ranked by Expected Revenue Recovery (${esc(m.sym)})</span>
+            </div>
+          </div>
+          <div class="ls-table-wrap">
+            <table class="ls-table">
+              <thead>
+                <tr>
+                  <th>Priority</th>
+                  <th>Category / Tab</th>
+                  <th>Finding (What Happened)</th>
+                  <th>Recommended Action</th>
+                  <th>Impact (${esc(m.sym)})</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${topActions.map((a) => {
+                  const pr = String(a.Priority || "Medium");
+                  const bCls = pr.toLowerCase() === "high" ? "ls-badge-high" : "ls-badge-medium";
+                  return `<tr>
+                    <td><span class="ls-badge ${bCls}">${esc(pr)}</span></td>
+                    <td class="ls-mono">${esc(a.Category || a.Tab || "")}</td>
+                    <td>${esc(a.Finding_WhatHappened || "")}</td>
+                    <td>${esc(a.Action_WhatToDoNext || "")}</td>
+                    <td class="ls-mono" style="color:var(--pine);font-weight:600;">${esc(fmtExact(toNum(a.ExpectedImpactRM), m.sym))}</td>
+                    <td class="ls-mono">${esc(a.Status || "Open")}</td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+
+    const primaryCards = allCards.slice(0, 6);
+    const extraCards = allCards.slice(6);
+    const primaryCharts = chartConfigs.slice(0, 2);
+    const extraCharts = chartConfigs.slice(2);
+
+    const renderChartCard = (c) => `
+      <div style="background:var(--paper);border:1px solid var(--hair);border-radius:10px;padding:12px 14px;">
+        <div class="ls-card-title" style="margin-bottom:8px;">
+          <div class="ls-chart-head-left">
+            <span>${esc(c.title)}</span>
+            <span class="ls-chart-sub">${esc(c.sub)}</span>
+          </div>
+        </div>
+        <div class="ls-chart-box" style="height:230px;"><canvas id="${c.id}"></canvas></div>
+      </div>`;
+
     container.style.display = "block";
     container.innerHTML = `
       <div class="ls-card" style="margin-bottom:22px;">
         <div class="ls-card-title" style="margin-bottom:14px;">
           <div class="ls-chart-head-left">
             <span style="font-size:14px;font-weight:600;">Star-Schema DAX Cockpit (${esc(m.activeBranchLabel)})</span>
-            <span class="ls-chart-sub">Live Power BI DAX measures computed directly from your uploaded Fact &amp; Dimension tables</span>
+            <span class="ls-chart-sub">Strict 1:N Power BI DAX measures · extra KPIs &amp; charts collapsed by default for clarity</span>
           </div>
           <span class="ls-mono" style="font-size:11px;color:var(--pine);">${allCards.length} DAX KPIs &middot; ${chartConfigs.length} visuals</span>
         </div>
-        <div class="ls-kpis" style="grid-template-columns:repeat(auto-fit, minmax(195px, 1fr));margin-bottom:${chartConfigs.length ? "18px" : "0"};">
-          ${renderCardsHtml(allCards)}
+        <div class="ls-kpis" style="grid-template-columns:repeat(auto-fit, minmax(195px, 1fr));margin-bottom:${extraCards.length || chartConfigs.length ? "12px" : "0"};">
+          ${renderCardsHtml(primaryCards)}
         </div>
-        ${chartConfigs.length ? `<div class="ls-charts" style="margin-bottom:0;">${chartConfigs.map((c) => `
-          <div style="background:var(--paper);border:1px solid var(--hair);border-radius:10px;padding:12px 14px;">
-            <div class="ls-card-title" style="margin-bottom:8px;">
-              <div class="ls-chart-head-left">
-                <span>${esc(c.title)}</span>
-                <span class="ls-chart-sub">${esc(c.sub)}</span>
-              </div>
+        ${extraCards.length ? `
+          <details class="ls-star" style="margin-top:0;margin-bottom:14px;padding:10px 14px;">
+            <summary>+ Show More DAX KPIs (${extraCards.length})</summary>
+            <div class="ls-kpis" style="grid-template-columns:repeat(auto-fit, minmax(195px, 1fr));margin-top:12px;margin-bottom:0;">
+              ${renderCardsHtml(extraCards)}
             </div>
-            <div class="ls-chart-box" style="height:230px;"><canvas id="${c.id}"></canvas></div>
-          </div>`).join("")}</div>` : ""}
+          </details>` : ""}
+        ${primaryCharts.length ? `<div class="ls-charts" style="margin-bottom:${extraCharts.length ? "12px" : "0"};">${primaryCharts.map(renderChartCard).join("")}</div>` : ""}
+        ${extraCharts.length ? `
+          <details class="ls-star" id="daxExtraChartsDetails" style="margin-top:0;padding:10px 14px;">
+            <summary>+ Show More DAX Charts (${extraCharts.length} hidden: Menu, Promo, Bookings, Loyalty, Platforms, AI &amp; Reviews)</summary>
+            <div class="ls-charts" style="margin-top:12px;margin-bottom:0;">
+              ${extraCharts.map(renderChartCard).join("")}
+            </div>
+          </details>` : ""}
+        ${actionPlanHtml ? `
+          <details class="ls-star" style="margin-top:12px;padding:10px 14px;">
+            <summary>+ Show Management Action Plan Roadmap</summary>
+            ${actionPlanHtml}
+          </details>` : ""}
       </div>
     `;
 
@@ -755,6 +1153,14 @@
         const el = document.getElementById(c.id);
         if (el) daxCharts.push(new Chart(el, c.config));
       });
+      const extraDetails = document.getElementById("daxExtraChartsDetails");
+      if (extraDetails) {
+        extraDetails.addEventListener("toggle", () => {
+          if (extraDetails.open) {
+            setTimeout(() => daxCharts.forEach((ch) => { try { ch.resize(); } catch {} }), 40);
+          }
+        });
+      }
     }
   }
 

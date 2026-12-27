@@ -566,6 +566,23 @@
       </div>
     </section>
 
+    <!-- Live Mega-File Streaming Progress Bar (Auto-shown for >= 25 MB to 500 MB+ CSVs) -->
+    <section class="ls-upload-bar" id="streamProgressBar" style="display:none;flex-direction:column;align-items:stretch;gap:8px;border-color:rgba(47,93,80,0.45);background:rgba(47,93,80,0.06);" aria-live="polite">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <strong class="ls-mono" id="streamProgressTitle" style="font-size:12px;color:var(--pine);">Streaming Mega-File...</strong>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="ls-mono" id="streamProgressStats" style="font-size:11.5px;color:var(--ink-2);">0 MB · 0 rows</span>
+          <button class="ls-btn" id="streamCancelBtn" type="button" style="padding:3px 10px;font-size:11px;">Cancel</button>
+        </div>
+      </div>
+      <div style="width:100%;height:8px;background:rgba(38,35,28,0.1);border-radius:999px;overflow:hidden;">
+        <div id="streamProgressFill" style="width:0%;height:100%;background:var(--pine);transition:width 0.15s ease;"></div>
+      </div>
+    </section>
+
+    <!-- Exact Full-Scan Summary Banner (Shown after 25 MB – 500 MB+ Streaming Load) -->
+    <section class="ls-upload-bar" id="streamSummaryBanner" style="display:none;flex-direction:column;align-items:stretch;gap:8px;border-color:rgba(47,93,80,0.4);background:rgba(47,93,80,0.05);" aria-label="Exact Big-Data Scan Summary"></section>
+
     <!-- Dynamic Multi-Column Slicers (Auto-detected from CSV / Sample) -->
     <section class="ls-upload-bar" id="dynamicFilterBar" style="display:none;padding:12px 18px;" aria-label="Smart Column Filters">
       <div style="width:100%;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -588,7 +605,7 @@
         <div class="ls-card-title">
           <div class="ls-chart-head-left">
             <span id="trendChartTitle">Trend &amp; Anomaly Markers</span>
-            <span class="ls-chart-sub">&#9679; Red Dot = Spike / Flagged Period</span>
+            <span class="ls-chart-sub" id="trendChartSub">&#9679; Red Dot = Spike / Flagged Period</span>
           </div>
           <div class="ls-chart-ctrls">
             <span class="ls-filters" style="gap:3px;">
@@ -676,8 +693,10 @@
       </div>
     </section>
 
-    <!-- Row 2C: Geo / Region + Funnel Breakdown (2 Charts = 6 Total) -->
-    <section class="ls-charts" id="funnelGeoRow" aria-label="Geo and Funnel Breakdown">
+    <!-- Row 2C: Geo / Region + Funnel Breakdown (Collapsible so screen stays clean by default) -->
+    <details class="ls-star" id="geoFunnelDetails" style="margin-top:0;margin-bottom:20px;padding:10px 16px;">
+      <summary>+ Show Geo Map &amp; Pipeline Charts (2)</summary>
+      <section class="ls-charts" id="funnelGeoRow" style="margin-top:12px;margin-bottom:0;" aria-label="Geo and Funnel Breakdown">
       <div class="ls-card" id="geoCard">
         <div class="ls-card-title">
           <div class="ls-chart-head-left">
@@ -717,6 +736,7 @@
         </div>
       </div>
     </section>
+    </details>
 
     <!-- Row 2C-Smart: Auto-Show / Auto-Hide Domain Charts (Churn, Conversion Funnel, Target Variance) -->
     <section class="ls-charts" id="smartAnalyticsRow" style="display:none;" aria-label="Smart Domain Analytics">
@@ -860,7 +880,8 @@
   <script src="js/leakscope-samples.js?v=10"></script>
   <script src="js/leakscope-engine.js?v=10"></script>
   <script src="js/signallens-store.js?v=7"></script>
-  <script src="js/signallens-dax-suite.js?v=1"></script>
-  <script src="js/leakscope-ui.js?v=29"></script>
+  <script src="js/signallens-stream-engine.js?v=2"></script>
+  <script src="js/signallens-dax-suite.js?v=3"></script>
+  <script src="js/leakscope-ui.js?v=31"></script>
 </body>
 </html>

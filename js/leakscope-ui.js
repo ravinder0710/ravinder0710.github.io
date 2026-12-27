@@ -55,6 +55,12 @@
     samplePresetSel: document.getElementById("samplePresetSel"),
     csvInput: document.getElementById("csvFileInput"),
     sourceTag: document.getElementById("dataSourceTag"),
+    streamProgressBar: document.getElementById("streamProgressBar"),
+    streamProgressTitle: document.getElementById("streamProgressTitle"),
+    streamProgressStats: document.getElementById("streamProgressStats"),
+    streamProgressFill: document.getElementById("streamProgressFill"),
+    streamCancelBtn: document.getElementById("streamCancelBtn"),
+    streamSummaryBanner: document.getElementById("streamSummaryBanner"),
     factPickerWrap: document.getElementById("factPickerWrap"),
     factTableSelect: document.getElementById("factTableSelect"),
     resetBtn: document.getElementById("resetSampleBtn"),
@@ -152,6 +158,8 @@
     loadPrdLiveBtn: document.getElementById("loadPrdLiveBtn"),
     exportPdfBtn: document.getElementById("exportPdfBtn"),
     trendTitle: document.getElementById("trendChartTitle"),
+    trendSub: document.getElementById("trendChartSub"),
+    geoFunnelDetails: document.getElementById("geoFunnelDetails"),
     breakdownTitle: document.getElementById("breakdownChartTitle"),
     donutTitle: document.getElementById("donutChartTitle"),
     scatterTitle: document.getElementById("scatterChartTitle"),
@@ -252,6 +260,9 @@
     if (els.mapper) els.mapper.classList.remove("is-open");
     if (els.resetBtn) els.resetBtn.style.display = "none";
     if (els.sourceTag) els.sourceTag.textContent = "Source: Built-in Sample Dataset";
+    state.streamSummary = null;
+    if (els.streamSummaryBanner) { els.streamSummaryBanner.style.display = "none"; els.streamSummaryBanner.innerHTML = ""; }
+    if (els.streamProgressBar) els.streamProgressBar.style.display = "none";
     if (window.SignalLensStore && window.SignalLensStore.clearActiveDataset) {
       window.SignalLensStore.clearActiveDataset();
     }
@@ -986,10 +997,17 @@
     const parsedTrend = [];
     const monthSet = new Set();
     const yearSet = new Set();
+    // Filter absurd/corrupted dates (<1990 or >currentYear+5) so a single typo never stretches the axis
+    const maxValidYear = new Date().getFullYear() + 5;
+    let skippedBadDates = 0;
     filteredRaw.forEach((r) => {
       const d = parseSmartDate(r[dateColKeyTrend]);
       if (d) {
         const y = d.getFullYear();
+        if (y < 1990 || y > maxValidYear) {
+          skippedBadDates++;
+          return;
+        }
         const mNum = d.getMonth() + 1;
         const m = String(mNum).padStart(2, "0");
         const day = String(d.getDate()).padStart(2, "0");
@@ -1020,13 +1038,40 @@
     let values = [];
     let pointColors = [];
     let pointRadii = [];
+    let gapFilledCount = 0;
     const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
     if (gran === "day" || !parsedTrend.length) {
-      labels = result.timeSeries.map((p) => p.date);
-      values = result.timeSeries.map((p) => p.value);
-      pointColors = result.timeSeries.map((p) => (p.hasAnomaly ? "#a03f20" : "#2f5d50"));
-      pointRadii = result.timeSeries.map((p) => (p.hasAnomaly ? 6 : 3));
+      const rawMap = new Map(result.timeSeries.map((p) => [p.date, p]));
+      const validDates = result.timeSeries
+        .map((p) => p.date)
+        .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+        .sort();
+      // Continuous Daily Calendar Spine (fills missing days with 0; capped at 730 days to avoid absurd axis)
+      let series = result.timeSeries;
+      if (validDates.length >= 2) {
+        const start = new Date(`${validDates[0]}T00:00:00`);
+        const end = new Date(`${validDates[validDates.length - 1]}T00:00:00`);
+        const spanDays = Math.round((end - start) / 86400000);
+        if (spanDays > 0 && spanDays <= 730) {
+          series = [];
+          const cur = new Date(start);
+          while (cur <= end) {
+            const key = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, "0")}-${String(cur.getDate()).padStart(2, "0")}`;
+            if (rawMap.has(key)) {
+              series.push(rawMap.get(key));
+            } else {
+              series.push({ date: key, value: 0, hasAnomaly: false });
+              gapFilledCount++;
+            }
+            cur.setDate(cur.getDate() + 1);
+          }
+        }
+      }
+      labels = series.map((p) => p.date);
+      values = series.map((p) => p.value);
+      pointColors = series.map((p) => (p.hasAnomaly ? "#a03f20" : p.value === 0 ? "#8a8275" : "#2f5d50"));
+      pointRadii = series.map((p) => (p.hasAnomaly ? 6 : 3));
       els.trendTitle.textContent = `Daily ${prettyLabel(amtCol)} Trend (${sym})`;
     } else {
       const bucketMap = new Map();
@@ -1045,6 +1090,60 @@
           }
         }
       });
+      // Continuous Month / Quarter / Year Spine (zero-fill missing periods so charts never mislead)
+      const rawKeys = Array.from(bucketMap.keys()).sort((a, b) => a.localeCompare(b));
+      if (rawKeys.length >= 2) {
+        if (gran === "month") {
+          const [sy, sm] = rawKeys[0].split("-").map(Number);
+          const [ey, em] = rawKeys[rawKeys.length - 1].split("-").map(Number);
+          const totalMonths = (ey - sy) * 12 + (em - sm);
+          if (totalMonths > 0 && totalMonths <= 120) {
+            let cy = sy; let cm = sm;
+            while (cy < ey || (cy === ey && cm <= em)) {
+              const k = `${cy}-${String(cm).padStart(2, "0")}`;
+              if (!bucketMap.has(k)) {
+                bucketMap.set(k, 0);
+                bucketCount.set(k, 1);
+                labelMap.set(k, `${monthNames[cm - 1]} '${String(cy).slice(-2)}`);
+                gapFilledCount++;
+              }
+              cm++; if (cm > 12) { cm = 1; cy++; }
+            }
+          }
+        } else if (gran === "quarter") {
+          const parseQ = (s) => { const [y, q] = s.split("-Q"); return [Number(y), Number(q)]; };
+          const [sy, sq] = parseQ(rawKeys[0]);
+          const [ey, eq] = parseQ(rawKeys[rawKeys.length - 1]);
+          const totalQ = (ey - sy) * 4 + (eq - sq);
+          if (totalQ > 0 && totalQ <= 40) {
+            let cy = sy; let cq = sq;
+            while (cy < ey || (cy === ey && cq <= eq)) {
+              const k = `${cy}-Q${cq}`;
+              if (!bucketMap.has(k)) {
+                bucketMap.set(k, 0);
+                bucketCount.set(k, 1);
+                labelMap.set(k, `Q${cq} '${String(cy).slice(-2)}`);
+                gapFilledCount++;
+              }
+              cq++; if (cq > 4) { cq = 1; cy++; }
+            }
+          }
+        } else if (gran === "year") {
+          const sy = Number(rawKeys[0]);
+          const ey = Number(rawKeys[rawKeys.length - 1]);
+          if (ey > sy && ey - sy <= 30) {
+            for (let y = sy; y <= ey; y++) {
+              const k = String(y);
+              if (!bucketMap.has(k)) {
+                bucketMap.set(k, 0);
+                bucketCount.set(k, 1);
+                labelMap.set(k, k);
+                gapFilledCount++;
+              }
+            }
+          }
+        }
+      }
       const trendAgg = (els.trendAggSel && els.trendAggSel.value) || "sum";
       const sorted = Array.from(bucketMap.entries()).sort((a, b) => a[0].localeCompare(b[0]));
       labels = sorted.map(([k]) => labelMap.get(k));
@@ -1053,11 +1152,17 @@
         return Math.round(val * 100) / 100;
       });
       const avgBucket = values.reduce((s, v) => s + v, 0) / (values.length || 1);
-      pointColors = values.map((v) => (v > avgBucket * 1.25 ? "#a03f20" : "#2f5d50"));
+      pointColors = values.map((v) => (v > avgBucket * 1.25 ? "#a03f20" : v === 0 ? "#8a8275" : "#2f5d50"));
       pointRadii = values.map((v) => (v > avgBucket * 1.25 ? 6 : 4));
       const granTitle = gran === "year" ? "Yearly" : gran === "quarter" ? "Quarterly" : "Monthly";
       const aggLabel = trendAgg === "avg" ? "Avg " : "";
       els.trendTitle.textContent = `${granTitle} ${aggLabel}${prettyLabel(amtCol)} Trend (${sym})`;
+    }
+    if (els.trendSub) {
+      const notes = ["● Red Dot = Spike / Flagged Period"];
+      if (gapFilledCount > 0) notes.push(`Continuous Spine (+${gapFilledCount} zero-gap)`);
+      if (skippedBadDates > 0) notes.push(`${skippedBadDates} outlier date(s) hidden`);
+      els.trendSub.textContent = notes.join(" · ");
     }
 
     state.trendChart = new Chart(els.trendCanvas, {
@@ -2069,6 +2174,7 @@
         slicerValues: state.slicerValues,
         currency: activeCurrency,
         factName: state.customFileName,
+        streamSummary: state.streamSummary || null,
       });
     }
     renderTable();
@@ -2119,6 +2225,18 @@
       state.showMoreKpis = !state.showMoreKpis;
       els.extraKpiGrid.style.display = state.showMoreKpis ? "grid" : "none";
       els.toggleMoreKpisBtn.textContent = state.showMoreKpis ? "− Hide Extra KPIs" : "+ More KPIs";
+    });
+  }
+
+  if (els.geoFunnelDetails) {
+    els.geoFunnelDetails.addEventListener("toggle", () => {
+      if (els.geoFunnelDetails.open) {
+        setTimeout(() => {
+          if (state.leafletMap) state.leafletMap.invalidateSize();
+          if (state.geoChart) state.geoChart.resize();
+          if (state.funnelGeoChart) state.funnelGeoChart.resize();
+        }, 60);
+      }
     });
   }
 
@@ -2195,6 +2313,9 @@
         }
       });
       if (!lookup.size) return false;
+      const isUniqueDim = lookup.size === nonEmptyCount;
+      // Enforce >= 95% key uniqueness on auto-joined 1-side Dimension tables to stop M:N fan-out corruption
+      if (!isManual && nonEmptyCount > 0 && lookup.size / nonEmptyCount < 0.95) return false;
 
       const curLow = new Set(Array.from(headerSet).map((h) => h.toLowerCase()));
       const dimFields = dim.fields.filter(
@@ -2216,9 +2337,8 @@
       });
 
       dimFields.forEach((df) => headerSet.add(df));
-      const isUniqueDim = lookup.size === nonEmptyCount;
       const matchPct = workingRows.length ? Math.round((matchedRows / workingRows.length) * 1000) / 10 : 0;
-      joinedDims.push(`${dim.name} (${factKey})`);
+      joinedDims.push(`${dim.name} (${factKey}${matchPct < 95 ? ` · ${matchPct}% match!` : ""})`);
       relations.push({
         dimName: dim.name,
         factName: factTable.name,
@@ -2230,6 +2350,7 @@
         matchPct,
         addedCols: dimFields.length,
         isManual: Boolean(isManual),
+        warning: matchPct < 95 ? `Only ${matchPct}% matched` : "",
       });
       usedDims.add(dim);
       return true;
@@ -2245,11 +2366,13 @@
       }
     });
 
-    // 2. Auto-detect remaining Star + 2-hop Snowflake 1:N joins
+    // 2. Auto-detect remaining Star + 2-hop Snowflake 1:N joins (strictly skip Fact tables!)
     for (let pass = 0; pass < 2; pass++) {
       let joinedInPass = 0;
       allTables.forEach((dim) => {
         if (usedDims.has(dim) || !dim.rows.length || dim.rows.length > 50000) return;
+        // Never auto-join a Fact table onto another Fact table as if it were a Dimension
+        if (/^fact[_-]/i.test(String(dim.name || "").trim())) return;
 
         const curNorm = new Map();
         headerSet.forEach((f) => {
@@ -2423,7 +2546,88 @@
       });
     };
 
-    const results = (await Promise.all(files.map(parseFile))).flat().filter((r) => r.ok);
+    const results = (await Promise.all(files.filter((f) => !(window.SignalLensStreamEngine && window.SignalLensStreamEngine.shouldStreamFiles([f]))).map(parseFile))).flat().filter((r) => r.ok);
+    const megaFiles = files.filter((f) => window.SignalLensStreamEngine && window.SignalLensStreamEngine.shouldStreamFiles([f]));
+
+    if (megaFiles.length > 0 && window.SignalLensStreamEngine) {
+      // Big-Data Streaming Mode (25 MB – 500 MB – 1 GB+ CSVs in constant O(1) RAM!)
+      const megaFile = megaFiles[0];
+      const cancelRef = { cancelled: false };
+      if (els.streamProgressBar) els.streamProgressBar.style.display = "flex";
+      if (els.streamProgressTitle) els.streamProgressTitle.textContent = `Streaming ${megaFile.name} (${(megaFile.size / (1024 * 1024)).toFixed(1)} MB) in RAM-safe chunks...`;
+      if (els.streamCancelBtn) {
+        els.streamCancelBtn.onclick = () => {
+          cancelRef.cancelled = true;
+          if (els.streamProgressBar) els.streamProgressBar.style.display = "none";
+          showToast("Streaming cancelled.");
+        };
+      }
+      let summary = null;
+      try {
+        summary = await window.SignalLensStreamEngine.streamCsvFile(megaFile, results, {
+          cancelRef,
+          onProgress: (p) => {
+            if (els.streamProgressFill) els.streamProgressFill.style.width = `${p.pct}%`;
+            if (els.streamProgressStats) {
+              els.streamProgressStats.textContent = `${p.mbRead} / ${p.mbTot} MB (${p.pct}%) · ${p.totalRows.toLocaleString("en-US")} rows · ${p.rowsPerSec.toLocaleString("en-US")} rows/s`;
+            }
+          },
+        });
+      } catch (err) {
+        if (els.streamProgressBar) els.streamProgressBar.style.display = "none";
+        showToast(`Streaming error: ${err && err.message ? err.message : "Failed"}`);
+        return;
+      }
+      if (els.streamProgressBar) els.streamProgressBar.style.display = "none";
+      if (!summary) return;
+
+      state.streamSummary = summary;
+      const sym = summary.currency || "$";
+      const fmtC = (n) => {
+        const a = Math.abs(n || 0);
+        return a >= 1e9 ? `${sym}${(n / 1e9).toFixed(2)}B` : a >= 1e6 ? `${sym}${(n / 1e6).toFixed(2)}M` : a >= 1e3 ? `${sym}${(n / 1e3).toFixed(1)}K` : `${sym}${Math.round(n || 0).toLocaleString("en-US")}`;
+      };
+      if (els.streamSummaryBanner) {
+        els.streamSummaryBanner.style.display = "flex";
+        els.streamSummaryBanner.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <strong class="ls-mono" style="font-size:12px;color:var(--pine);">⚡ MEGA-FILE EXACT STREAM SCAN COMPLETE &mdash; ${esc(summary.fileName)} (${summary.fileSizeMB} MB in ${summary.elapsedSec}s)</strong>
+            <span class="ls-mono" style="font-size:11px;color:var(--ink-2);">RAM-Safe: ${summary.reservoir.length.toLocaleString("en-US")} unbiased reservoir rows driving charts &amp; Page 2</span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:14px;font-family:var(--mono);font-size:12px;">
+            <span><strong>Exact Rows:</strong> ${summary.totalRows.toLocaleString("en-US")}</span>
+            <span><strong>Exact Total (${esc(summary.amtCol || "Value")}):</strong> ${fmtC(summary.sum)}</span>
+            <span><strong>Exact Mean / SD:</strong> ${fmtC(summary.mean)} / ${fmtC(summary.sd)}</span>
+            <span><strong>Min &ndash; Max:</strong> ${fmtC(summary.minVal)} &ndash; ${fmtC(summary.maxVal)}</span>
+            ${summary.dax.hasCost ? `<span><strong>Exact Gross Profit:</strong> ${fmtC(summary.dax.oGp)} (${summary.dax.oNet ? ((summary.dax.oCost / summary.dax.oNet) * 100).toFixed(1) : "0"}% Food Cost)</span>` : ""}
+            ${summary.dax.billCount ? `<span><strong>Distinct Bills:</strong> ${summary.dax.billCount.toLocaleString("en-US")}${summary.dax.billCountExact ? "" : "+"}</span>` : ""}
+            ${summary.joinedDims.length ? `<span><strong>Stream-Joined Dims:</strong> ${summary.joinedDims.length}</span>` : ""}
+          </div>`;
+      }
+
+      const streamedFact = {
+        name: `${summary.fileName} [Exact 10K Sample of ${summary.totalRows.toLocaleString("en-US")}]`,
+        rows: summary.reservoir,
+        fields: summary.headers,
+      };
+      const allTables = [streamedFact, ...results];
+      state.uploadedTables = allTables;
+      if (allTables.length > 1) {
+        els.factPickerWrap.style.display = "inline-flex";
+        els.factTableSelect.innerHTML = allTables
+          .map((t, idx) => `<option value="${idx}">${esc(t.name)} (${t.rows.length.toLocaleString("en-US")} rows)</option>`)
+          .join("");
+        els.factTableSelect.value = "0";
+      } else {
+        els.factPickerWrap.style.display = "none";
+      }
+      activateFactTable(0);
+      showToast(`Streamed ${summary.fileSizeMB} MB (${summary.totalRows.toLocaleString("en-US")} rows) in ${summary.elapsedSec}s — zero browser freeze!`);
+      return;
+    }
+
+    state.streamSummary = null;
+    if (els.streamSummaryBanner) els.streamSummaryBanner.style.display = "none";
     if (!results.length) {
       showToast("Uploaded CSV / Excel file(s) appear empty or invalid.");
       return;
