@@ -2102,6 +2102,7 @@
 
     const colLow = String(amountCol || "").toLowerCase();
     if (/(\binr\b|\brs\.?\b|rupee|₹|_inr\b|_rs\b)/i.test(colLow)) return "₹";
+    if (/(\bngn\b|_ngn\b|naira|₦)/i.test(colLow)) return "₦";
     if (/(\bmyr\b|_rm$|^rm_)/i.test(colLow)) return "RM";
     if (/(\beur\b|€)/i.test(colLow)) return "€";
     if (/(\bgbp\b|£)/i.test(colLow)) return "£";
@@ -2188,6 +2189,13 @@
     state.lastResult = result;
     renderKPIs(result);
     renderCharts(result);
+    if (window.SignalLensDomainPacks && window.SignalLensDomainPacks.render) {
+      window.SignalLensDomainPacks.render({
+        rows: rawFiltered,
+        currency: activeCurrency,
+        isCustom: Boolean(state.rawCustomRows),
+      });
+    }
     if (window.SignalLensHrSuite && window.SignalLensHrSuite.render) {
       window.SignalLensHrSuite.render({
         rows: rawFiltered,
@@ -2477,7 +2485,7 @@
     populateSelect(
       els.mapAmount,
       profile.amountCols,
-      guessColumn(amtPool, ["netlinesales", "netsales", "net_sales", "billamount", "monthly income", "monthly_income", "monthlyincome", "salary", "compensation", "total_sales", "grosslinesales", "gross_sales", "total_amount", "revenue", "sales", "amount", "cost", "spend", "price", "income", "profit", "total", "value"]),
+      guessColumn(amtPool, ["netlinesales", "netsales", "net_sales", "billamount", "loan_amount", "transaction_amount", "monthly_charges", "monthly income", "monthly_income", "monthlyincome", "salary", "compensation", "numberofriders", "total_sales", "grosslinesales", "gross_sales", "total_amount", "revenue", "sales", "amount", "cost", "spend", "price", "income", "profit", "total", "value"]),
       false
     );
     populateSelect(
