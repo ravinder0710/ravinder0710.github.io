@@ -10,7 +10,7 @@
 
   const MEGA_FILE_THRESHOLD_BYTES = 25 * 1024 * 1024; // 25 MB auto-engages streaming mode
   const CHUNK_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB chunks (keeps RAM flat & UI responsive)
-  const RESERVOIR_LIMIT = 10000; // Unbiased random sample for charts/stats/table/Page 2
+  const RESERVOIR_LIMIT = 500000; // Full dataset up to 500K rows (reservoir-sampled only above 500K)
   const TOP_ANOMALY_LIMIT = 400; // Extreme spikes / margin-leak rows
   const DISTINCT_EXACT_CAP = 250000; // Caps Set RAM for distinct BillID counting
 

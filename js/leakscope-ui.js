@@ -2708,7 +2708,7 @@
         els.streamSummaryBanner.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
             <strong class="ls-mono" style="font-size:12px;color:var(--pine);">⚡ MEGA-FILE EXACT STREAM SCAN COMPLETE &mdash; ${esc(summary.fileName)} (${summary.fileSizeMB} MB in ${summary.elapsedSec}s)</strong>
-            <span class="ls-mono" style="font-size:11px;color:var(--ink-2);">RAM-Safe: ${summary.reservoir.length.toLocaleString("en-US")} unbiased reservoir rows driving charts &amp; Page 2</span>
+            <span class="ls-mono" style="font-size:11px;color:var(--ink-2);">${summary.reservoir.length >= summary.totalRows ? `100% Full Dataset (${summary.reservoir.length.toLocaleString("en-US")} rows) loaded` : `${summary.reservoir.length.toLocaleString("en-US")} unbiased reservoir rows driving charts &amp; Page 2`}</span>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:14px;font-family:var(--mono);font-size:12px;">
             <span><strong>Exact Rows:</strong> ${summary.totalRows.toLocaleString("en-US")}</span>
@@ -2721,8 +2721,9 @@
           </div>`;
       }
 
+      const isFull = summary.reservoir.length >= summary.totalRows;
       const streamedFact = {
-        name: `${summary.fileName} [Exact 10K Sample of ${summary.totalRows.toLocaleString("en-US")}]`,
+        name: isFull ? `${summary.fileName} [Full Dataset]` : `${summary.fileName} [Exact 500K Sample of ${summary.totalRows.toLocaleString("en-US")}]`,
         rows: summary.reservoir,
         fields: summary.headers,
       };
