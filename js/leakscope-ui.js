@@ -259,6 +259,8 @@
     if (els.joinModelBar) els.joinModelBar.style.display = "none";
     if (els.mapper) els.mapper.classList.remove("is-open");
     if (els.resetBtn) els.resetBtn.style.display = "none";
+    const tm = document.getElementById("toggleMapperBtn");
+    if (tm) tm.style.display = "none";
     if (els.sourceTag) els.sourceTag.textContent = "Source: Built-in Sample Dataset";
     state.streamSummary = null;
     if (els.streamSummaryBanner) { els.streamSummaryBanner.style.display = "none"; els.streamSummaryBanner.innerHTML = ""; }
@@ -2558,7 +2560,19 @@
       true
     );
 
-    els.mapper.classList.add("is-open");
+    els.mapper.classList.remove("is-open");
+    const toggleMapperBtn = document.getElementById("toggleMapperBtn");
+    if (toggleMapperBtn) {
+      toggleMapperBtn.style.display = "inline-block";
+      toggleMapperBtn.textContent = "Column Mapping ▾";
+      if (!toggleMapperBtn.dataset.bound) {
+        toggleMapperBtn.dataset.bound = "1";
+        toggleMapperBtn.addEventListener("click", () => {
+          const open = els.mapper.classList.toggle("is-open");
+          toggleMapperBtn.textContent = open ? "Column Mapping ▴" : "Column Mapping ▾";
+        });
+      }
+    }
     els.resetBtn.style.display = "inline-block";
     if (els.samplePresetSel) els.samplePresetSel.value = "custom";
     const joinInfo = joined.joinedDims.length
