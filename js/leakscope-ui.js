@@ -1737,9 +1737,10 @@
       els.conversionFunnelCard.style.display = "none";
     }
 
-    // C. Smart Target vs Actual Variance Bridge Card (Auto-Show if budget/target column exists)
+    // C. Smart Target vs Actual Variance Bridge Card (Auto-Show if budget/target amount column exists — exclude ratio/margin/pct!)
     const targetCol = rawKeys.find(
       (k) => k !== amtCol && /(budget|target|planned|forecast|quota|expected)/i.test(k) &&
+        !/(margin|pct|percent|ratio|rate|weight|flag|score|index|is_)/i.test(k) &&
         filteredRaw.some((r) => toNumeric(r[k]) !== null)
     );
     if (targetCol && amtCol && filteredRaw.length && els.varianceCard) {
@@ -2121,24 +2122,22 @@
       }
     }
 
-    const geoCol = keys.find((k) => /(region|country|city|state|location|branch|outlet|restaurant)/i.test(k));
-    if (geoCol) {
-      const hasMalaysia = sample.some((r) =>
-        /(malaysia|kuala lumpur|\bkl\b|klang|subang|puchong|cheras)/i.test(String(r[geoCol] || ""))
-      );
-      if (hasMalaysia) return "RM";
-      const hasIndia = sample.some((r) =>
-        /(india|delhi|mumbai|bengaluru|bangalore|jaipur|hyderabad|pune|chennai|alwar|gurgaon|gurugram|noida)/i.test(
-          String(r[geoCol] || "")
-        )
-      );
-      if (hasIndia) return "₹";
+    const geoCols = keys.filter((k) => /(region|country|city|state|location|branch|area|outlet|restaurant)/i.test(k));
+    if (geoCols.length) {
+      const geoBlob = sample
+        .map((r) => geoCols.map((gc) => String(r[gc] || "")).join(" "))
+        .join(" ");
+      if (/(malaysia|kuala lumpur|\bkl\b|klang|subang|puchong|cheras|emperor cuisine)/i.test(geoBlob)) return "RM";
+      if (/(india|delhi|mumbai|bengaluru|bangalore|jaipur|hyderabad|pune|chennai|alwar|gurgaon|gurugram|noida)/i.test(geoBlob)) return "₹";
+      if (/(nigeria|lagos|abuja)/i.test(geoBlob)) return "₦";
       const hasUS = sample.some((r) =>
-        /^(usa|united states|us|ca|ny|tx|fl|wa|il|nj|pa|ga|va|ma|nc|oh|az|co|mi)$/i.test(
-          String(r[geoCol] || "").trim()
-        )
+        geoCols.some((gc) => /^(usa|united states|us|ca|ny|tx|fl|wa|il|nj|pa|ga|va|ma|nc|oh|az|co|mi)$/i.test(String(r[gc] || "").trim()))
       );
       if (hasUS) return "$";
+    }
+
+    if (state.streamSummary && state.streamSummary.currency && state.streamSummary.currency !== "$") {
+      return state.streamSummary.currency;
     }
 
     if (state.rawCustomRows) return "$";
@@ -2475,6 +2474,14 @@
     const factTable = tables[idx];
     const joined = autoJoinStarSchema(factTable, tables);
     state.lastJoinRelations = joined.relations || [];
+    // Preserve exact relations discovered during 500 MB streaming pre-join
+    if (state.streamSummary && idx === 0 && Array.isArray(state.streamSummary.relations)) {
+      state.streamSummary.relations.forEach((sr) => {
+        if (!state.lastJoinRelations.some((r) => r.dimName === sr.dimName)) {
+          state.lastJoinRelations.push(sr);
+        }
+      });
+    }
 
     // Auto-build continuous Dim_Date calendar & 1:N join onto exact matching Fact date column
     let autoCal = null;

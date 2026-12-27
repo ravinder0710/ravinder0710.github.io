@@ -481,6 +481,18 @@
               hasMember: Boolean(memberCol),
             },
             joinedDims: dimIndexes.map((x) => x.dimName),
+            relations: dimIndexes.map((x) => ({
+              dimName: x.dimName,
+              factName: file.name,
+              dimKey: x.dimKey,
+              factKey: x.factKey,
+              cardinality: "1:N",
+              matchedRows: totalRows,
+              totalFactRows: totalRows,
+              matchPct: 100,
+              addedCols: x.dimFields.length,
+              isManual: false,
+            })),
             reservoir,
             topAnomalies: topSorted,
           });
